@@ -26,6 +26,10 @@ function Find-TizenCli {
 
 $TizenCli = Find-TizenCli
 
+$IconBase64 = Get-Content (Join-Path $ProjectRoot "icon.png.base64") -Raw
+$IconBytes = [Convert]::FromBase64String($IconBase64.Trim())
+[System.IO.File]::WriteAllBytes((Join-Path $ProjectRoot "icon.png"), $IconBytes)
+
 Write-Host "Building Samsung Tizen Web App..."
 & $TizenCli build-web -e ".*" -e "scripts/*" -e "README.md" -e "package.json" -- $ProjectRoot
 if ($LASTEXITCODE -ne 0) {
