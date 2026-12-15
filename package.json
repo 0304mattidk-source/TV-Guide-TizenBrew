@@ -1,27 +1,8 @@
 {
-  "name": "tv-guide-tizenbrew",
+  "name": "tv-guide-tizen",
   "version": "0.1.0",
-  "description": "Danish TV guide for Samsung Tizen 4.0, using TizenBrew",
-  "packageType": "app",
-  "appName": "TV Guide",
-  "appPath": "app/index.html",
-  "keys": [
-    "MediaPlayPause",
-    "MediaStop",
-    "MediaFastForward",
-    "MediaRewind",
-    "ChannelUp",
-    "ChannelDown"
-  ],
-  "evaluateScriptOnDocumentStart": false,
-  "files": [
-    "app",
-    "data",
-    "scripts",
-    ".github",
-    "README.md",
-    "icon.svg"
-  ],
+  "private": true,
+  "description": "Dansk programguide og live-TV-app til Samsung Tizen 4.0",
   "scripts": {
     "verify": "node scripts/verify.mjs"
   }
