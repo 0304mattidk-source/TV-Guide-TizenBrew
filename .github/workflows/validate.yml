@@ -32,7 +32,7 @@ jobs:
       - name: Prepare Tizen Studio project archive
         run: |
           mkdir -p dist/tv-guide-tizen-project
-          cp config.xml package.json README.md icon.svg dist/tv-guide-tizen-project/
+          cp config.xml package.json README.md icon.png dist/tv-guide-tizen-project/
           cp -R app data scripts dist/tv-guide-tizen-project/
           cd dist/tv-guide-tizen-project
           zip -qr ../tv-guide-tizen-project.zip .
