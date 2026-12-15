@@ -21,11 +21,15 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Generate the TV-compatible PNG icon
+        run: node scripts/prepare-icon.mjs
+
       - name: Validate Tizen app and EPG
         run: |
           npm run verify
           node --check app/js/app.js
           node --check app/js/epg.js
+          node --check scripts/prepare-icon.mjs
           node --check scripts/prepare-epg-channels.mjs
           node --check scripts/compact-epg.mjs
 
