@@ -1,4 +1,4 @@
-name: Validate and package
+name: Validate Tizen TV app
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Validate module and EPG
+      - name: Validate Tizen app and EPG
         run: |
           npm run verify
           node --check app/js/app.js
@@ -29,18 +29,18 @@ jobs:
           node --check scripts/prepare-epg-channels.mjs
           node --check scripts/compact-epg.mjs
 
-      - name: Package TizenBrew module
+      - name: Prepare Tizen Studio project archive
         run: |
-          mkdir -p dist/module
-          cp package.json README.md icon.svg dist/module/
-          cp -R app data dist/module/
-          cd dist/module
-          zip -qr ../tv-guide-tizenbrew-module.zip .
+          mkdir -p dist/tv-guide-tizen-project
+          cp config.xml package.json README.md icon.svg dist/tv-guide-tizen-project/
+          cp -R app data scripts dist/tv-guide-tizen-project/
+          cd dist/tv-guide-tizen-project
+          zip -qr ../tv-guide-tizen-project.zip .
 
-      - name: Upload module ZIP
+      - name: Upload project source
         uses: actions/upload-artifact@v4
         with:
-          name: tv-guide-tizenbrew-module
-          path: dist/tv-guide-tizenbrew-module.zip
+          name: tv-guide-tizen-project-source
+          path: dist/tv-guide-tizen-project.zip
           if-no-files-found: error
           retention-days: 30
