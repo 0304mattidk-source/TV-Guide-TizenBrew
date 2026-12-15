@@ -46,9 +46,10 @@ if ($LASTEXITCODE -ne 0) {
     throw "tizen package failed with exit code $LASTEXITCODE."
 }
 
-$Wgt = Get-ChildItem -Path $BuildResult -Filter "*.wgt" -File -Recurse |
-    Sort-Object LastWriteTime -Descending |
-    Select-Object -First 1
+$Candidates = @()
+$Candidates += Get-ChildItem -Path $BuildResult -Filter "*.wgt" -File -Recurse -ErrorAction SilentlyContinue
+$Candidates += Get-ChildItem -Path $ProjectRoot -Filter "*.wgt" -File -ErrorAction SilentlyContinue
+$Wgt = $Candidates | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
 if (-not $Wgt) {
     throw "Tizen CLI completed but no WGT was found in .buildResult."
