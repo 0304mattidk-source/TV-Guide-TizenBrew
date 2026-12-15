@@ -1,0 +1,59 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$ProfileName
+)
+
+$ErrorActionPreference = "Stop"
+$ProjectRoot = Split-Path -Parent $PSScriptRoot
+$BuildResult = Join-Path $ProjectRoot ".buildResult"
+$ReleaseDir = Join-Path $ProjectRoot "release"
+
+function Find-TizenCli {
+    $fromPath = Get-Command "tizen.bat" -ErrorAction SilentlyContinue
+    if ($fromPath) { return $fromPath.Source }
+
+    $candidates = @()
+    if ($env:TIZEN_STUDIO) {
+        $candidates += Join-Path $env:TIZEN_STUDIO "tools\ide\bin\tizen.bat"
+    }
+    $candidates += "C:\tizen-studio\tools\ide\bin\tizen.bat"
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path $candidate) { return $candidate }
+    }
+    throw "Could not find tizen.bat. Set TIZEN_STUDIO or add tizen.bat to PATH."
+}
+
+$TizenCli = Find-TizenCli
+
+Write-Host "Building Samsung Tizen Web App..."
+& $TizenCli build-web -e ".*" -e "scripts/*" -e "README.md" -e "package.json" -- $ProjectRoot
+if ($LASTEXITCODE -ne 0) {
+    throw "tizen build-web failed with exit code $LASTEXITCODE."
+}
+
+if (-not (Test-Path $BuildResult)) {
+    throw "Tizen build did not create .buildResult."
+}
+
+Write-Host "Signing WGT with certificate profile '$ProfileName'..."
+& $TizenCli package -t wgt -s $ProfileName -- $BuildResult
+if ($LASTEXITCODE -ne 0) {
+    throw "tizen package failed with exit code $LASTEXITCODE."
+}
+
+$Wgt = Get-ChildItem -Path $BuildResult -Filter "*.wgt" -File -Recurse |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1
+
+if (-not $Wgt) {
+    throw "Tizen CLI completed but no WGT was found in .buildResult."
+}
+
+New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
+$Destination = Join-Path $ReleaseDir "TV-Guide-Tizen.wgt"
+Copy-Item -Path $Wgt.FullName -Destination $Destination -Force
+
+Write-Host ""
+Write-Host "Signed WGT created:"
+Write-Host $Destination
