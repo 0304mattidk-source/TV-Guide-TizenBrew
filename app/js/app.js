@@ -340,6 +340,9 @@
       el.sections.appendChild(section);
     });
 
+    // Keep Settings inside the same scrollable category rail, after all categories.
+    el.categoryRail.appendChild(el.settingsButton);
+
     el.emptyState.classList.toggle("hidden", visibleCount > 0);
     if (!state.selectedCategory && state.categories.length) updateNavSelection(state.categories[0].id);
     var total = state.allChannels.length;
@@ -352,6 +355,56 @@
     if (!section) return;
     var row = section.querySelector(".channel-row");
     if (row) row.focus();
+  }
+
+  function moveVerticalFocus(active, direction) {
+    if (!active) return false;
+
+    if (active.classList && (active.classList.contains("category-tile") || active === el.settingsButton)) {
+      var railItems = el.categoryRail.querySelectorAll(".category-tile, .settings-tile");
+      var railIndex = -1;
+      for (var r = 0; r < railItems.length; r++) {
+        if (railItems[r] === active) { railIndex = r; break; }
+      }
+      var railNext = railIndex + direction;
+      if (railNext >= 0 && railNext < railItems.length) {
+        railItems[railNext].focus();
+        railItems[railNext].scrollIntoView();
+        return true;
+      }
+      return false;
+    }
+
+    if (active === el.searchFocus && direction > 0) {
+      var firstRow = el.sections.querySelector(".channel-row");
+      if (firstRow) {
+        firstRow.focus();
+        firstRow.scrollIntoView();
+        return true;
+      }
+      return false;
+    }
+
+    if (active && active.classList && active.classList.contains("channel-row")) {
+      var rows = el.sections.querySelectorAll(".channel-row");
+      var rowIndex = -1;
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i] === active) { rowIndex = i; break; }
+      }
+      var nextIndex = rowIndex + direction;
+      if (nextIndex >= 0 && nextIndex < rows.length) {
+        rows[nextIndex].focus();
+        rows[nextIndex].scrollIntoView();
+        return true;
+      }
+      if (direction < 0 && rowIndex === 0) {
+        el.searchFocus.focus();
+        return true;
+      }
+      return false;
+    }
+
+    return false;
   }
 
   function loadEPG(force) {
@@ -454,13 +507,11 @@
       return;
     }
 
-    // Desktop fallback is only for interface testing; browser HLS support varies.
-    el.fallbackVideo.classList.remove("hidden");
-    el.fallbackVideo.src = channel.stream;
-    var playPromise = el.fallbackVideo.play();
-    if (playPromise && typeof playPromise.catch === "function") {
-      playPromise.catch(function () { setPlayerStatus("AVPlay kræves på Samsung TV"); });
-    }
+    // TizenBrew-hosted module pages do not expose Samsung's webapis/AVPlay API.
+    // HTML5 video on Tizen 4.0 does not provide HLS/DASH adaptive-stream playback.
+    setPlayerStatus("Live-afspilning kræver AVPlay");
+    showToast("TizenBrew-modulet kan vise TV-guiden, men live HLS kræver en signeret Samsung-app med AVPlay.");
+    el.fallbackVideo.classList.add("hidden");
   }
 
   function closePlayer() {
@@ -571,6 +622,15 @@
       event.preventDefault();
       openSearch();
       return;
+    }
+
+    if ((key === "ArrowUp" || key === "ArrowDown") &&
+        el.settingsOverlay.classList.contains("hidden") &&
+        active !== el.searchInput) {
+      if (moveVerticalFocus(active, key === "ArrowDown" ? 1 : -1)) {
+        event.preventDefault();
+        return;
+      }
     }
 
     if (key === "ArrowRight" && active && active.classList &&
