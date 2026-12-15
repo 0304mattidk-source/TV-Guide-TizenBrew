@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://github.com/0304mattidk-source/TV-Guide-TizenBrew"
+        version="0.1.0"
+        viewmodes="maximized">
+  <tizen:application id="tvguide001.TVGuide" package="tvguide001" required_version="4.0" />
+  <content src="app/index.html" />
+  <feature name="http://tizen.org/feature/screen.size.all" />
+  <icon src="icon.svg" />
+  <name>TV Guide</name>
+  <tizen:profile name="tv-samsung" />
+  <tizen:privilege name="http://tizen.org/privilege/internet" />
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice" />
+  <access origin="*" subdomains="true" />
+  <tizen:content-security-policy>
+    default-src 'self' https: data: blob:;
+    script-src 'self';
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' https: data:;
+    connect-src 'self' https:;
+    media-src 'self' https: blob:;
+    object-src 'self';
+  </tizen:content-security-policy>
+  <tizen:setting screen-orientation="landscape"
+                 context-menu="disable"
+                 background-support="disable"
+                 encryption="disable"
+                 install-location="auto"
+                 hwkey-event="enable" />
+</widget>
