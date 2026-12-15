@@ -483,7 +483,17 @@
           });
         }
         applyQuality(avplay);
-        avplay.setDisplayRect(0, 0, 1920, 1080);
+        // AVPlay coordinates always use a 1920x1080 base, regardless of
+        // the Web App viewport size. Convert the full-screen CSS viewport.
+        var viewportWidth = document.documentElement.clientWidth || 1920;
+        var viewportHeight = document.documentElement.clientHeight || 1080;
+        var avplayScale = 1920 / viewportWidth;
+        avplay.setDisplayRect(
+          0,
+          0,
+          Math.round(viewportWidth * avplayScale),
+          Math.round(viewportHeight * avplayScale)
+        );
         if (typeof avplay.setDisplayMethod === "function") {
           avplay.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
         }
