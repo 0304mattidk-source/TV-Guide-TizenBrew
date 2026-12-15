@@ -1,46 +1,59 @@
-# TV Guide – TizenBrew
+# TV Guide – Samsung TV / TizenBrew
 
-This repository contains the EPG data pipeline and the browser-side EPG helper for the Samsung TV Guide.
+Dansk TV-guide til Samsung TV med TizenBrew. Appen er bygget som en TizenBrew **application module** med mørkt glasdesign, kategorier i venstre side, kompakte kanallinjer, programtidslinje og fjernbetjeningsnavigation.
 
-## EPG sources
+## Installation på TV'et
 
-The daily GitHub Actions workflow collects Danish programme data from:
+1. Åbn TizenBrew på dit Samsung TV.
+2. Åbn **Module Manager**.
+3. Vælg **Add GitHub Module**.
+4. Indtast:
 
-- Allente Denmark (allente.dk)
-- Pluto TV Denmark (pluto.tv, Danish channel list)
+```
+0304mattidk-source/TV-Guide-TizenBrew@main
+```
 
-The workflow reads the current channel list from https://github.com/0304mattidk-source/kanal-liste-iptv, matches source channels to the playlist's fourth field (epg_id), and writes a compact file to data/epg.json.
+5. Gå tilbage til TizenBrew-startsiden, og åbn **TV Guide**.
 
-A match is only included when a channel in the source can be matched to a real channel in the playlist. The workflow does not invent programme titles or assign a programme to a channel based on a guess.
+Modulet er en webapp, som TizenBrew henter fra GitHub. Det er ikke en selvstændig Samsung `.wgt` eller `.tpk`-app. Du skal derfor ikke signere denne webapp med et Samsung-certifikat.
 
-## Automatic updates
+## Kanaler
 
-The workflow runs every day at 03:25 UTC and can also be started manually from Actions → Update EPG → Run workflow.
+Kanalnavne, streamadresser, logoer, EPG-ID'er, kategorier og rækkefølgen kommer fra [kanal-liste-iptv](https://github.com/0304mattidk-source/kanal-liste-iptv). Appen læser `categories.json` som den fælles sortering til både kategorimenuen og kanaloversigten. Den viser én samlet, rullende liste med kategorioverskrifter – der er ingen ekstra "Alle kanaler"-kategori.
 
-It downloads the current upstream https://github.com/iptv-org/epg source code, grabs the current schedule and commits the updated JSON file. If an upstream source fails, the workflow fails and the last committed EPG file remains available.
+## EPG / programguide
 
-## App integration
+EPG-pipelinen samler danske programdata fra:
 
-Load app/js/epg.js in the TV Guide page as a regular script (not an ES module). It exposes window.TVGuideEPG:
+- Allente Danmark (`allente.dk`)
+- Pluto TV Danmark (`pluto.tv`)
 
-- TVGuideEPG.load() downloads the current guide and uses a local cache if the TV temporarily has no internet.
-- TVGuideEPG.getPrograms(data, epgId) returns programmes for a channel.
-- TVGuideEPG.getNowNext(data, epgId, now) returns the current and next programmes and current-programme progress.
+Workflowet matcher programkilderne mod kanalernes præcise fjerde felt (`epg_id`) og skriver kompakte data til `data/epg.json`. Det opfinder ikke programtitler og tildeler ikke programdata ved et løst navnematch.
 
-The public data URL is:
+Den senest kontrollerede EPG-fil indeholdt 111 matchede kanaler og 4.731 programmer. Dækningen afhænger af kildernes aktuelle kanaludbud; kanaler uden et match viser "Programinfo ikke tilgængelig". TV 2 Kosmopol får ikke tildelt programdata uden et faktisk match.
 
-https://raw.githubusercontent.com/0304mattidk-source/TV-Guide-TizenBrew/main/data/epg.json
+EPG opdateres automatisk hver dag kl. 03:25 UTC og kan startes manuelt under **Actions → Update EPG → Run workflow**.
 
-## Coverage
+Appen indlæser EPG gennem `app/js/epg.js` og gemmer en lokal kopi i TV'ets browserlager, så programoversigten kan vises, når forbindelsen midlertidigt er væk.
 
-EPG coverage depends on the channels available from the source providers and successful name matching. Not every playlist channel will have programme data. In particular, a channel such as TV 2 Kosmopol is not assumed to have EPG just because it has a stream. The app should show a neutral “Programinfo ikke tilgængelig” state when no matching programme exists.
+## Fjernbetjening
 
-## Data format
+- Piletaster: navigér mellem kategorier og kanaler.
+- Enter / OK: vælg kanal, kategori, søgning eller indstilling.
+- Back / Return: luk afspiller eller indstillinger.
+- Play/Pause og Stop: styr afspilningen, når fjernbetjeningen sender medietasterne.
 
-data/epg.json contains:
+## Afspilning og kvalitet
 
-- channels: matched channel IDs and names
-- programsByChannel: start, stop, title, subtitle, description and categories grouped by the exact playlist epg_id
-- updatedAt: generation timestamp
+På Samsung TV bruges Samsungs AVPlay API til live-streams. Kvalitetsindstillingen vælger start-bitrate-præference for adaptive streams: højeste, auto/gennemsnit eller laveste. AVPlay kan ikke tvinge en udbyder til at levere en bestemt opløsning; det afhænger af streamens egne kvalitetsniveauer.
 
-Times are ISO-8601 UTC timestamps; display them in the TV's local timezone.
+Browserafspilning på PC er kun en hjælp til at kontrollere brugerfladen. Den efterligner ikke TV'ets AVPlay-afspiller.
+
+## GitHub Actions
+
+- **Validate and package** kontrollerer manifest, appfiler og EPG-data og gemmer en ZIP-artifact af TizenBrew-modulet.
+- **Update EPG** opdaterer programdata og lægger kun en ny fil ind, når den har gyldige, matchede programmer.
+
+## Bemærk
+
+Dette er den første TV-testversion. TizenBrew kan hente og åbne appmodulet, men hver enkelt stream skal stadig testes på dit TV. Formater, tilgængelighed, netværk og udbyderbegrænsninger kan betyde, at enkelte kanaler ikke kan afspilles.
