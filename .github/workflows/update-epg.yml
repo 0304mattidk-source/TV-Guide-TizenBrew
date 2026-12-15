@@ -2,6 +2,12 @@ name: Update EPG
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/**"
+      - ".github/workflows/update-epg.yml"
   schedule:
     - cron: "25 3 * * *"
 
