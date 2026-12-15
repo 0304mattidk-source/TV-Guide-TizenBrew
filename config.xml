@@ -7,7 +7,7 @@
   <tizen:application id="tvguide001.TVGuide" package="tvguide001" required_version="4.0" />
   <content src="app/index.html" />
   <feature name="http://tizen.org/feature/screen.size.all" />
-  <icon src="icon.svg" />
+  <icon src="icon.png" />
   <name>TV Guide</name>
   <tizen:profile name="tv-samsung" />
   <tizen:privilege name="http://tizen.org/privilege/internet" />
