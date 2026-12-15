@@ -36,10 +36,11 @@ scripts/package-tizen.ps1  Lokal build og signering med Tizen Studio
 
 Samsung TV kræver en signeret WGT. GitHub Actions kan kontrollere projektet, men kan ikke signere til dit TV uden adgang til din private certifikatprofil. Derfor foregår signeringen lokalt på din PC med Tizen Studio; certifikatets private nøgler skal ikke uploades til GitHub eller deles i chatten.
 
-1. Kontrollér i Tizen Studio → **Package Manager → SDK Tools**, at **Web CLI** er installeret. Samsung angiver Web CLI som et krav til webapp-builds.\n2. Åbn Tizen Studio → **Tools → Certificate Manager**.
-2. Kontrollér, at du har en Samsung TV-certifikatprofil, og notér profilens navn præcist.
-3. Åbn PowerShell i projektmappen.
-4. Kør:
+1. Kontrollér i Tizen Studio → **Package Manager → SDK Tools**, at **Web CLI** er installeret. Samsung angiver Web CLI som et krav til webapp-builds.
+2. Åbn Tizen Studio → **Tools → Certificate Manager**.
+3. Kontrollér, at du har en Samsung TV-certifikatprofil, og notér profilens navn præcist.
+4. Åbn PowerShell i projektmappen.
+5. Kør:
 
 ```powershell
 .\scripts\package-tizen.ps1 -ProfileName "DIT_CERTIFIKATPROFILNAVN"
