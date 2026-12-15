@@ -10,17 +10,17 @@ if (!fs.existsSync(configPath)) {
 
 const config = fs.readFileSync(configPath, "utf8");
 const requiredConfig = [
-  ["Tizen application id", /<tizen:application\\s+id="tvguide001\\.TVGuide"/],
-  ["10-character Tizen package id", /<tizen:application[^>]*package="tvguide001"/],
-  ["Tizen 4.0 compatibility", /required_version="4\\.0"/],
-  ["TV profile", /<tizen:profile\\s+name="tv-samsung"/],
-  ["Internet permission", /privilege name="http:\\/\\/tizen\\.org\\/privilege\\/internet"/],
-  ["TV input permission", /privilege name="http:\\/\\/tizen\\.org\\/privilege\\/tv\\.inputdevice"/],
-  ["App entry point", /<content\\s+src="app\\/index\\.html"/]
+  ["Tizen application id", '<tizen:application id="tvguide001.TVGuide"'],
+  ["10-character Tizen package id", 'package="tvguide001"'],
+  ["Tizen 4.0 compatibility", 'required_version="4.0"'],
+  ["TV profile", '<tizen:profile name="tv-samsung"'],
+  ["Internet permission", 'privilege name="http://tizen.org/privilege/internet"'],
+  ["TV input permission", 'privilege name="http://tizen.org/privilege/tv.inputdevice"'],
+  ["App entry point", '<content src="app/index.html"']
 ];
 
-for (const [label, pattern] of requiredConfig) {
-  if (!pattern.test(config)) throw new Error("config.xml is missing: " + label);
+for (const [label, fragment] of requiredConfig) {
+  if (!config.includes(fragment)) throw new Error("config.xml is missing: " + label);
 }
 
 const requiredFiles = [
