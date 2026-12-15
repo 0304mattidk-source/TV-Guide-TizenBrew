@@ -1,71 +1,96 @@
-# TV Guide – Samsung TV / TizenBrew
+# TV Guide – Samsung Tizen 4.0
 
-Dansk TV-guide til Samsung TV med TizenBrew. Denne første version er lavet til at afprøve brugerfladen, kategori-navigationen, kanallisterne og EPG-data på TV'et.
+Dansk TV-guide til Samsung Smart TV, bygget som en **selvstændig Tizen Web App (.wgt)**. Appen er målrettet Samsung The Frame fra 2018 med Tizen 4.0.
 
-Brugerfladen bruger et mørkt glasdesign, kategori-menu i venstre side, kompakte kanallinjer, programtidslinje og fjernbetjeningsnavigation.
+Dette projekt er ikke et TizenBrew-modul. Det bruger TizenBrew Installer Desktop på Windows alene som installationsværktøj til den færdigbyggede WGT-fil.
 
-## Installation af guide-modulet
+## Funktioner
 
-1. Åbn TizenBrew på dit Samsung TV.
-2. Åbn **Module Manager**.
-3. Vælg **Add GitHub Module**.
-4. Indtast:
+- Dansk kanaloversigt med kategorier fra [kanal-liste-iptv](https://github.com/0304mattidk-source/kanal-liste-iptv).
+- EPG-programguide med lokal cache.
+- Native Samsung AVPlay til live-streams, herunder HLS, når streamens codec og format understøttes af TV'et.
+- Fjernbetjeningsnavigation og søgning.
+- Mørkt Apple TV-inspireret brugerinterface.
+- Kvalitetsindstilling for adaptiv afspilning og lydeffekter.
+
+## Hvorfor AVPlay?
+
+Samsung skelner mellem almindelig HTML5-video og AVPlay. AVPlay er Samsungs TV-afspiller-API til blandt andet adaptiv streaming. Appen indlæser derfor Samsungs `$WEBAPIS/webapis/webapis.js`, opretter et `application/avplayer`-objekt og bruger `webapis.avplay` til at åbne, forberede og afspille streamen.
+
+Det betyder ikke, at alle streams nødvendigvis virker: TV'ets Tizen 4.0-afspiller skal understøtte den konkrete streamtype, videokodek, lydkodek og eventuelle DRM. Krypterede betalingsstreams kræver desuden den relevante DRM-licensintegration.
+
+## Projektstruktur
 
 ```
-0304mattidk-source/TV-Guide-TizenBrew@main
+config.xml                 Tizen-manifest (Tizen 4.0 / Samsung TV)
+app/index.html             Appens startside + Samsung webapis.js
+app/styles.css             Brugerflade
+app/js/app.js              Kanalvisning, fjernbetjening og AVPlay
+app/js/epg.js              Indlæsning og cache af programdata
+data/epg.json              Kompakte EPG-data
+icon.svg                   Appikon
+scripts/package-tizen.ps1  Lokal build og signering med Tizen Studio
 ```
 
-5. Gå tilbage til TizenBrew-startsiden, og åbn **TV Guide**.
+## Byg og signér på Windows
 
-Modulet er en hostet webapp i TizenBrew. Det er ikke en selvstændig Samsung `.wgt` eller `.tpk`-app.
+Samsung TV kræver en signeret WGT. GitHub Actions kan kontrollere projektet, men kan ikke signere til dit TV uden adgang til din private certifikatprofil. Derfor foregår signeringen lokalt på din PC med Tizen Studio; certifikatets private nøgler skal ikke uploades til GitHub eller deles i chatten.
 
-## Vigtigt om live-afspilning
+1. Åbn Tizen Studio → **Tools → Certificate Manager**.
+2. Kontrollér, at du har en Samsung TV-certifikatprofil, og notér profilens navn præcist.
+3. Åbn PowerShell i projektmappen.
+4. Kør:
 
-TizenBrew's hostede app-moduler får ikke direkte adgang til Samsungs `tizen`- og `webapis`-API'er. Derfor kan dette modul ikke kalde Samsungs AVPlay direkte.
+```powershell
+.\scripts\package-tizen.ps1 -ProfileName "DIT_CERTIFIKATPROFILNAVN"
+```
 
-Samsung dokumenterer, at almindelig HTML5-video ikke understøtter adaptive streaming-formater som HLS/DASH; AVPlay er den relevante API til sådanne streams. Vores kanalliste bruger hovedsageligt HLS/DASH-streams.
+Scriptet finder Tizen CLI, bygger webappen, pakker og signerer en WGT og kopierer den til:
 
-**Resultat:** Denne TizenBrew-version kan vise kanaloversigten og EPG-programmerne, men live-afspilning er ikke aktiveret i denne udgave. En fuld IPTV-afspiller kræver en separat, signeret Samsung Tizen-app med AVPlay-adgang. Denne begrænsning er bevidst vist i afspilleren i stedet for at lade som om en stream afspilles.
+```
+release/TV-Guide-Tizen.wgt
+```
+
+Hvis Tizen Studio er installeret et andet sted end `C:\tizen-studio`, så sæt miljøvariablen `TIZEN_STUDIO` til installationsmappen eller sørg for, at `tizen.bat` er i PATH.
+
+## Installer med TizenBrew Installer Desktop
+
+1. Kontrollér, at TV'et stadig har Developer Mode slået til, og at Host PC IP peger på Windows-PC'ens IP-adresse.
+2. Genstart TV'et efter ændring af Developer Mode-indstillinger.
+3. Start **TizenBrew Installer Desktop** på Windows.
+4. Vælg installation fra en lokal WGT-fil, og vælg `release/TV-Guide-Tizen.wgt`.
+5. Når installationen er færdig, skal **TV Guide** kunne startes fra TV'ets Apps-liste.
+
+Du skal ikke åbne TizenBrew-appen på TV'et eller tilføje et modul i Module Manager.
+
+### Installation direkte fra GitHub
+
+TizenBrew Installer Desktop kan også installere ud fra et GitHub-repository, når repositoryets seneste release indeholder en kompatibel WGT-fil. Denne kodebase udsender ikke en usigneret WGT som en færdig installationsfil: en WGT skal først signeres med din Samsung TV-certifikatprofil. Indtil en signeret WGT er lagt ved en GitHub Release, skal du vælge den lokale WGT-fil.
+
+## Signering og certifikater
+
+For Tizen 4.0 skal WGT'en være bygget med en certifikatprofil, som TV'et accepterer. TizenBrew Installers automatiske resignering er beskrevet til Tizen 7 og nyere; regn derfor ikke med, at Installer Desktop kan rette signaturen på en WGT til dette 2018-TV.
+
+Hvis installationen afviser pakken med en signaturfejl, skal den bygges igen med den korrekte profil i Tizen Studio. Skift ikke appens `tizen:application id` eller package-id efter første installation, da det kan få TV'et til at behandle pakken som en anden app.
 
 ## Kanaler
 
-Kanalnavne, streamadresser, logoer, EPG-ID'er, kategorier og rækkefølgen kommer fra [kanal-liste-iptv](https://github.com/0304mattidk-source/kanal-liste-iptv).
-
-Appen læser `categories.json` som den fælles sortering til både kategorimenuen og kanaloversigten. Den viser én samlet, rullende liste med kategorioverskrifter – der er ingen ekstra "Alle kanaler"-kategori. Indstillinger ligger nederst i samme rullende kategorimenu.
+Kanalnavne, streamadresser, logoer, EPG-ID'er, kategorier og rækkefølge kommer fra [kanal-liste-iptv](https://github.com/0304mattidk-source/kanal-liste-iptv). `categories.json` er den fælles sortering for kategorimenuen og kanaloversigten.
 
 ## EPG / programguide
 
-EPG-pipelinen samler danske programdata fra:
+EPG-filen hentes fra dette repository og caches lokalt på TV'et. Programdata matches på kanalernes præcise `epg_id`; appen opfinder ikke programtitler ved løse navnematch.
 
-- Allente Danmark (`allente.dk`)
-- Pluto TV Danmark (`pluto.tv`)
-
-Workflowet matcher programkilderne mod kanalernes præcise fjerde felt (`epg_id`) og skriver kompakte data til `data/epg.json`. Det opfinder ikke programtitler og tildeler ikke programdata ved et løst navnematch.
-
-Den senest kontrollerede EPG-fil indeholdt **111 matchede kanaler og 4.731 programmer**. Dækningen afhænger af kildernes aktuelle kanaludbud; kanaler uden et match viser "Programinfo ikke tilgængelig". TV 2 Kosmopol får ikke tildelt programdata uden et faktisk match.
-
-EPG opdateres automatisk hver dag kl. 03:25 UTC og kan startes manuelt under **Actions → Update EPG → Run workflow**.
-
-Appen indlæser EPG gennem `app/js/epg.js` og gemmer en lokal kopi i TV'ets browserlager, så programoversigten kan vises, når forbindelsen midlertidigt er væk.
+EPG-workflowet opdaterer data automatisk hver dag kl. 03:25 UTC og kan startes manuelt under **Actions → Update EPG → Run workflow**. Dækningen afhænger af de aktuelle kilder; kanaler uden et match viser, at programinfo ikke er tilgængelig.
 
 ## Fjernbetjening
 
 - Piletaster: navigér mellem kategorier og kanaler.
 - Enter / OK: vælg kanal, kategori, søgning eller indstilling.
 - Back / Return: luk afspiller eller indstillinger.
+- Play/Pause: pause eller genoptag afspilning, hvor streamen understøtter det.
 - Søgning åbnes først, når søgefeltet vælges med Enter.
-
-## Indstillinger
-
-- Billedkvalitet: gemmer en præference for den kommende native afspiller. Denne indstilling ændrer ikke kvaliteten i den nuværende TizenBrew-webvisning.
-- Lydeffekter: kan slås til og fra.
-- Programguide: viser EPG-status og kan hente seneste data.
 
 ## GitHub Actions
 
-- **Validate and package** kontrollerer modulmanifest, appfiler og EPG-data og gemmer en ZIP-artifact af TizenBrew-modulet.
-- **Update EPG** opdaterer programdata og lægger kun en ny fil ind, når den har gyldige, matchede programmer.
-
-## Næste tekniske trin
-
-En fuld TV-afspiller med AVPlay skal pakkes som en Samsung Tizen `.wgt`-app og signeres til TV'et. Det er en anden installationsform end TizenBrew's hostede app-modul. Der skal bruges en Samsung-udviklercertifikatprofil, som passer til dit TV, før den native udgave kan installeres.
+**Validate Tizen TV app** kontrollerer manifestet, AVPlay-integrationen, JavaScript-syntaksen og EPG-dataene. Workflowet gemmer et ZIP-arkiv med Tizen Studio-projektets kildefiler. Det er ikke en signeret WGT og kan ikke installeres direkte på TV'et.
