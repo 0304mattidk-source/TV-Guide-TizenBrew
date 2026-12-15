@@ -457,7 +457,6 @@
     el.playerTitle.textContent = channel.name;
     el.playerOverlay.classList.remove("hidden");
     setPlayerStatus("Forbinder til stream…");
-    el.fallbackVideo.classList.add("hidden");
     soundTick();
 
     if (global.webapis && global.webapis.avplay) {
@@ -507,11 +506,8 @@
       return;
     }
 
-    // TizenBrew-hosted module pages do not expose Samsung's webapis/AVPlay API.
-    // HTML5 video on Tizen 4.0 does not provide HLS/DASH adaptive-stream playback.
-    setPlayerStatus("Live-afspilning kræver AVPlay");
-    showToast("TizenBrew-modulet kan vise TV-guiden, men live HLS kræver en signeret Samsung-app med AVPlay.");
-    el.fallbackVideo.classList.add("hidden");
+    setPlayerStatus("AVPlay er ikke tilgængelig");
+    showToast("Samsung AVPlay blev ikke indlæst. Kontrollér, at appen er installeret som en signeret Tizen WGT.");
   }
 
   function closePlayer() {
@@ -525,11 +521,6 @@
       }
     } catch (error) {}
     avplay = null;
-    try {
-      el.fallbackVideo.pause();
-      el.fallbackVideo.removeAttribute("src");
-      el.fallbackVideo.load();
-    } catch (error) {}
     el.playerOverlay.classList.add("hidden");
     if (state.currentChannel) {
       var rows = el.sections.querySelectorAll(".channel-row");
@@ -689,7 +680,6 @@
     el.playerOverlay = byId("playerOverlay");
     el.playerTitle = byId("playerTitle");
     el.playerStatus = byId("playerStatus");
-    el.fallbackVideo = byId("fallbackVideo");
     el.toast = byId("toast");
 
     state.quality = cacheRead(QUALITY_KEY) || "HIGHEST";
