@@ -1,8 +1,7 @@
 {
   "name": "tv-guide-tizenbrew",
   "version": "0.1.0",
-  "private": true,
-  "description": "Apple TV-inspired Danish IPTV guide for Samsung Tizen 4.0 via TizenBrew",
+  "description": "Danish TV guide for Samsung Tizen 4.0, using TizenBrew",
   "packageType": "app",
   "appName": "TV Guide",
   "appPath": "app/index.html",
@@ -17,7 +16,7 @@
   "evaluateScriptOnDocumentStart": false,
   "files": [
     "app",
-    "epg",
+    "data",
     "scripts",
     ".github",
     "README.md",
