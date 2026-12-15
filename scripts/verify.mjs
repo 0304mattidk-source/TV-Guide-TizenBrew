@@ -30,7 +30,7 @@ const requiredFiles = [
   "app/js/app.js",
   "app/js/epg.js",
   "data/epg.json",
-  "icon.svg",
+  "icon.png",\n  "icon.png.base64",\n  "scripts/prepare-icon.mjs",
   "scripts/package-tizen.ps1"
 ];
 
