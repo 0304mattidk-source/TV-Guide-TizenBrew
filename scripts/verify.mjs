@@ -10,13 +10,13 @@ if (!fs.existsSync(configPath)) {
 
 const config = fs.readFileSync(configPath, "utf8");
 const requiredConfig = [
-  ["Tizen application id", /<tizen:application\s+id="tvguide001\.TVGuide"/],
+  ["Tizen application id", /<tizen:application\\s+id="tvguide001\\.TVGuide"/],
   ["10-character Tizen package id", /<tizen:application[^>]*package="tvguide001"/],
-  ["Tizen 4.0 compatibility", /required_version="4\.0"/],
-  ["TV profile", /<tizen:profile\s+name="tv-samsung"/],
-  ["Internet permission", /privilege name="http:\/\/tizen\.org\/privilege\/internet"/],
-  ["TV input permission", /privilege name="http:\/\/tizen\.org\/privilege\/tv\.inputdevice"/],
-  ["App entry point", /<content\s+src="app\/index\.html"/]
+  ["Tizen 4.0 compatibility", /required_version="4\\.0"/],
+  ["TV profile", /<tizen:profile\\s+name="tv-samsung"/],
+  ["Internet permission", /privilege name="http:\\/\\/tizen\\.org\\/privilege\\/internet"/],
+  ["TV input permission", /privilege name="http:\\/\\/tizen\\.org\\/privilege\\/tv\\.inputdevice"/],
+  ["App entry point", /<content\\s+src="app\\/index\\.html"/]
 ];
 
 for (const [label, pattern] of requiredConfig) {
@@ -30,7 +30,9 @@ const requiredFiles = [
   "app/js/app.js",
   "app/js/epg.js",
   "data/epg.json",
-  "icon.png",\n  "icon.png.base64",\n  "scripts/prepare-icon.mjs",
+  "icon.png",
+  "icon.png.base64",
+  "scripts/prepare-icon.mjs",
   "scripts/package-tizen.ps1"
 ];
 
@@ -66,5 +68,6 @@ if (!channelCount || !programCount) {
 
 console.log("Tizen Web App manifest: OK (Tizen 4.0)");
 console.log("Samsung webapis.js + AVPlay object: OK");
+console.log("PNG app icon: OK");
 console.log("App entry and assets: OK");
 console.log("EPG data: " + channelCount + " channels, " + programCount + " programmes");
