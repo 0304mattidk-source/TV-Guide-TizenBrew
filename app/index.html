@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#090b10">
   <title>TV Guide</title>
+  <script type="text/javascript" src="$WEBAPIS/webapis/webapis.js"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -80,7 +81,7 @@
       <span>BACK · Luk afspiller</span>
       <span>PLAY/PAUSE · Stop</span>
     </div>
-    <video id="fallbackVideo" class="fallback-video hidden" playsinline></video>
+    <object id="avPlayerObject" class="avplay-object" type="application/avplayer"></object>
   </div>
   <div id="toast" class="toast hidden"></div>
 
