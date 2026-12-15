@@ -86,7 +86,8 @@ h2 { margin:5px 0 0; font-size:25px; letter-spacing:-.7px; }
 .switch input:checked + span:after { transform:translateX(21px); }
 .setting-note { margin-top:18px; color:#7f8a9b; font-size:10px; line-height:1.5; }
 .player-overlay { position:fixed; z-index:30; inset:0; background:transparent; pointer-events:none; }
-.player-top, .player-bottom { position:absolute; left:0; right:0; display:flex; align-items:center; justify-content:space-between; padding:32px 42px; background:linear-gradient(180deg,rgba(0,0,0,.72),transparent); }
+.avplay-object { position:absolute; z-index:0; inset:0; width:100%; height:100%; border:0; background:#000; }
+.player-top, .player-bottom { z-index:2; position:absolute; left:0; right:0; display:flex; align-items:center; justify-content:space-between; padding:32px 42px; background:linear-gradient(180deg,rgba(0,0,0,.72),transparent); }
 .player-top { top:0; }
 .player-top h2 { font-size:22px; margin-top:4px; }
 .player-status { color:#d5deeb; font-size:12px; }
