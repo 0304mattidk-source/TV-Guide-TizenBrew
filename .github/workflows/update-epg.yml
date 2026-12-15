@@ -74,5 +74,8 @@ jobs:
             echo "EPG data did not change; no commit is needed."
           else
             git commit -m "Update EPG data"
+            # Another main commit may land while the guide is being generated.
+            # Rebase the EPG commit onto the latest branch before publishing.
+            git pull --rebase origin main
             git push
           fi
