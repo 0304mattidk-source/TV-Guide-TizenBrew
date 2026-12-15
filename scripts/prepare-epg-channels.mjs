@@ -99,6 +99,7 @@ const sourceFiles = [
 
 const selected = [];
 const matchedIds = new Set();
+const matchedEpgIds = new Set();
 const counts = new Map();
 
 for (const file of sourceFiles) {
@@ -118,9 +119,11 @@ for (const file of sourceFiles) {
 
     if (!match) continue;
 
+    // Prefer Allente when both providers cover the same playlist channel.
     const uniqueKey = channel.site + ":" + channel.siteId;
-    if (matchedIds.has(uniqueKey)) continue;
+    if (matchedIds.has(uniqueKey) || matchedEpgIds.has(match.epgId)) continue;
     matchedIds.add(uniqueKey);
+    matchedEpgIds.add(match.epgId);
     selected.push({
       site: channel.site,
       siteId: channel.siteId,
