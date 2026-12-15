@@ -28,7 +28,7 @@ app/styles.css             Brugerflade
 app/js/app.js              Kanalvisning, fjernbetjening og AVPlay
 app/js/epg.js              Indlæsning og cache af programdata
 data/epg.json              Kompakte EPG-data
-icon.svg                   Appikon
+icon.png                   Appikon (genereres fra icon.png.base64)
 scripts/package-tizen.ps1  Lokal build og signering med Tizen Studio
 ```
 
