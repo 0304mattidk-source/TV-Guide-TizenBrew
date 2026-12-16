@@ -40,6 +40,7 @@
   var autoPlayTimer = null;
   var suppressAutoUntil = 0;
   var activeDropdown = null;
+  var lastSoundAt = 0;
   var lastTimelineMinute = -1;
 
   function byId(id) { return document.getElementById(id); }
@@ -64,18 +65,38 @@
 
   function soundTick() {
     if (!state.sounds) return;
+    var now = new Date().getTime();
+    if (now - lastSoundAt < 85) return;
+    lastSoundAt = now;
+
+    // Prefer a real local PCM WAV: WebAudio is not consistently available
+    // in the older Chromium engine shipped with Tizen 4 televisions.
+    if (el.uiSound) {
+      try {
+        el.uiSound.pause();
+        el.uiSound.currentTime = 0;
+        el.uiSound.volume = 0.30;
+        var playback = el.uiSound.play();
+        if (playback && typeof playback.catch === "function") {
+          playback.catch(function () {});
+        }
+        return;
+      } catch (audioError) {}
+    }
+
     try {
       var AudioContextClass = global.AudioContext || global.webkitAudioContext;
       if (!AudioContextClass) return;
       var context = new AudioContextClass();
       var oscillator = context.createOscillator();
       var gain = context.createGain();
-      oscillator.frequency.value = 620;
-      gain.gain.value = 0.025;
+      oscillator.type = "sine";
+      oscillator.frequency.value = 880;
+      gain.gain.value = 0.08;
       oscillator.connect(gain);
       gain.connect(context.destination);
       oscillator.start();
-      oscillator.stop(context.currentTime + 0.035);
+      oscillator.stop(context.currentTime + 0.07);
       oscillator.onended = function () { context.close(); };
     } catch (error) {}
   }
@@ -340,6 +361,7 @@
       openPlayer(channel);
     });
     button.addEventListener("focus", function () {
+      soundTick();
       if (state.playback === "auto") scheduleAutoPlay(channel);
     });
     button.addEventListener("blur", function () {
@@ -370,6 +392,9 @@
       '<span class="settings-glyph" aria-hidden="true">⚙</span>' +
       '<span class="settings-text"><span class="settings-name">Indstillinger</span>' +
       '<span class="settings-sub">Video, afspilning og lyd</span></span>';
+    settingsButton.addEventListener("focus", function () {
+      soundTick();
+    });
     settingsButton.addEventListener("click", function () {
       soundTick();
       openSettings();
@@ -399,6 +424,9 @@
       categoryCount.textContent = count + (count === 1 ? " kanal" : " kanaler");
       navButton.appendChild(categoryName);
       navButton.appendChild(categoryCount);
+      navButton.addEventListener("focus", function () {
+        soundTick();
+      });
       navButton.addEventListener("click", function () {
         soundTick();
         updateNavSelection(category.id);
@@ -454,9 +482,81 @@
     if (!section) return;
     var row = section.querySelector(".channel-row");
     if (row) {
-      row.focus();
-      row.scrollIntoView();
+      focusWithScroll(row, el.channelScroll);
     }
+  }
+
+  function animateContainerScroll(container) {
+    if (container._tvGuideScrollFrame) return;
+    var requestFrame = global.requestAnimationFrame || function (callback) {
+      return global.setTimeout(callback, 16);
+    };
+    function step() {
+      var target = container._tvGuideScrollTarget;
+      var current = container.scrollTop;
+      var difference = target - current;
+      if (Math.abs(difference) < 0.8) {
+        container.scrollTop = target;
+        container._tvGuideScrollFrame = 0;
+        return;
+      }
+      container.scrollTop = current + difference * 0.22;
+      container._tvGuideScrollFrame = requestFrame(step);
+    }
+    container._tvGuideScrollFrame = requestFrame(step);
+  }
+
+  function scrollFocusedIntoView(container, element) {
+    if (!container || !element) return;
+    var containerRect = container.getBoundingClientRect();
+    var visibleTop = containerRect.top + container.clientTop + 8;
+    var visibleBottom = containerRect.bottom - 8;
+    var current = container.scrollTop;
+    var target = typeof container._tvGuideScrollTarget === "number" ?
+      container._tvGuideScrollTarget : current;
+    target = Math.max(0, Math.min(container.scrollHeight - container.clientHeight, target));
+
+    var section = element.classList && element.classList.contains("channel-row") ?
+      element.parentNode : null;
+    if (section && section.querySelector(".channel-row") === element) {
+      var heading = section.querySelector(".group-heading");
+      if (heading) {
+        var headingRect = heading.getBoundingClientRect();
+        var predictedHeadingTop = headingRect.top - (target - current);
+        if (predictedHeadingTop < visibleTop) {
+          target -= visibleTop - predictedHeadingTop;
+        }
+      }
+    }
+
+    var elementRect = element.getBoundingClientRect();
+    var predictedTop = elementRect.top - (target - current);
+    var predictedBottom = elementRect.bottom - (target - current);
+    if (predictedTop < visibleTop) {
+      target -= visibleTop - predictedTop;
+    } else if (predictedBottom > visibleBottom) {
+      target += predictedBottom - visibleBottom;
+    }
+
+    target = Math.max(0, Math.min(container.scrollHeight - container.clientHeight, target));
+    container._tvGuideScrollTarget = target;
+    animateContainerScroll(container);
+  }
+
+  function focusWithScroll(element, container) {
+    if (!element) return;
+    if (!container) {
+      element.focus();
+      return;
+    }
+    var previousScroll = container.scrollTop;
+    element.focus();
+    // Undo Chromium's immediate focus auto-scroll; the single RAF animator
+    // below then follows the focused row without restarting on every key repeat.
+    if (Math.abs(container.scrollTop - previousScroll) > 0.1) {
+      container.scrollTop = previousScroll;
+    }
+    scrollFocusedIntoView(container, element);
   }
 
   function moveVerticalFocus(active, direction) {
@@ -470,8 +570,7 @@
       }
       var railNext = railIndex + direction;
       if (railNext >= 0 && railNext < railItems.length) {
-        railItems[railNext].focus();
-        railItems[railNext].scrollIntoView();
+        focusWithScroll(railItems[railNext], el.categoryRail);
         return true;
       }
       return false;
@@ -480,8 +579,7 @@
     if ((active === el.searchFocus || active === el.searchInput) && direction > 0) {
       var firstRow = el.sections.querySelector(".channel-row");
       if (firstRow) {
-        firstRow.focus();
-        firstRow.scrollIntoView();
+        focusWithScroll(firstRow, el.channelScroll);
         return true;
       }
       return false;
@@ -495,8 +593,7 @@
       }
       var nextIndex = rowIndex + direction;
       if (nextIndex >= 0 && nextIndex < rows.length) {
-        rows[nextIndex].focus();
-        rows[nextIndex].scrollIntoView();
+        focusWithScroll(rows[nextIndex], el.channelScroll);
         return true;
       }
       if (direction < 0 && rowIndex === 0) {
@@ -702,6 +799,7 @@
   function openSearch() {
     state.searchOpen = true;
     el.searchWrap.classList.add("editing");
+    el.searchWrap.classList.add("focused");
     el.searchFocus.classList.add("hidden");
     el.searchInput.classList.remove("hidden");
     el.searchInput.readOnly = false;
@@ -715,6 +813,7 @@
     el.searchInput.classList.add("hidden");
     el.searchFocus.classList.remove("hidden");
     el.searchWrap.classList.remove("editing");
+    el.searchWrap.classList.remove("focused");
     renderGuide();
     el.searchFocus.focus();
   }
@@ -883,7 +982,7 @@
         var targetRow = targetSection.querySelector(".channel-row");
         if (targetRow) {
           event.preventDefault();
-          targetRow.focus();
+          focusWithScroll(targetRow, el.channelScroll);
         }
       }
       return;
@@ -897,7 +996,7 @@
       for (var j = 0; j < categoryButtons.length; j++) {
         if (categoryButtons[j].getAttribute("data-category") === sectionCategory) {
           event.preventDefault();
-          categoryButtons[j].focus();
+          focusWithScroll(categoryButtons[j], el.categoryRail);
           break;
         }
       }
@@ -976,6 +1075,25 @@
     el.playerLogo = byId("playerLogo");
     el.playerStatus = byId("playerStatus");
     el.toast = byId("toast");
+    el.uiSound = byId("uiSound");
+    if (el.uiSound) {
+      el.uiSound.volume = 0.30;
+      el.uiSound.load();
+    }
+
+    el.searchFocus.addEventListener("focus", function () {
+      el.searchWrap.classList.add("focused");
+      soundTick();
+    });
+    el.searchFocus.addEventListener("blur", function () {
+      if (!state.searchOpen) el.searchWrap.classList.remove("focused");
+    });
+    el.searchInput.addEventListener("focus", function () {
+      el.searchWrap.classList.add("focused");
+    });
+    el.searchInput.addEventListener("blur", function () {
+      if (!state.searchOpen) el.searchWrap.classList.remove("focused");
+    });
 
     var savedQuality = cacheRead(QUALITY_KEY) || "highest";
     if (savedQuality === "HIGHEST") savedQuality = "highest";
