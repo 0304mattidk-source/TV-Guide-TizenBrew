@@ -683,6 +683,14 @@
 
   function applyQuality(player) {
     if (!player || typeof player.setStreamingProperty !== "function") return;
+    // Some live endpoints reject AVPlay's default user agent. Set a normal
+    // Samsung Smart TV browser identity before preparing the stream.
+    try {
+      player.setStreamingProperty(
+        "USER_AGENT",
+        "Mozilla/5.0 (SMART-TV; LINUX; Tizen 4.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/2.1 TV Safari/537.36"
+      );
+    } catch (userAgentError) {}
     try {
       player.setStreamingProperty("ADAPTIVE_INFO", bitrateSetting(state.quality));
     } catch (error) {}
