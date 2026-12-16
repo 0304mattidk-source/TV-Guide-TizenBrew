@@ -60,6 +60,17 @@ const appJs = fs.readFileSync(path.join(root, "app/js/app.js"), "utf8");
 if (!appJs.includes("webapis.avplay") || !appJs.includes("prepareAsync")) {
   throw new Error("The app does not contain the AVPlay playback implementation.");
 }
+if (!html.includes('name="viewport" content="width=1920')) {
+  throw new Error("The Samsung UHD app viewport must use the standard 1920px design width.");
+}
+if (!appJs.includes('var remoteKeyByCode = {') ||
+    !appJs.includes('37: "ArrowLeft"') ||
+    !appJs.includes('40: "ArrowDown"')) {
+  throw new Error("Legacy Samsung TV remote key-code handling is missing.");
+}
+if (!appJs.includes("firstFocusableChannel")) {
+  throw new Error("Automatic initial focus for remote navigation is missing.");
+}
 
 const epg = JSON.parse(fs.readFileSync(path.join(root, "data/epg.json"), "utf8"));
 if (epg.schemaVersion !== 1 || !epg.programsByChannel || typeof epg.programsByChannel !== "object") {

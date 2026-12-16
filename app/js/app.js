@@ -470,6 +470,17 @@
       updateNavSelection(state.categories[0].id);
     }
 
+    // Tizen does not automatically focus the first TV control when an app opens.
+    // Give the first channel row focus so arrow keys work immediately on the remote.
+    var activeElement = document.activeElement;
+    if (visibleCount > 0 &&
+        (!activeElement || activeElement === document.body || activeElement === document.documentElement)) {
+      var firstFocusableChannel = el.sections.querySelector(".channel-row");
+      if (firstFocusableChannel) {
+        focusWithScroll(firstFocusableChannel, el.channelScroll);
+      }
+    }
+
     var total = state.allChannels.length;
     el.statusLine.textContent = total + " kanalplaceringer · " +
       (state.epg ? ((state.epg.channels || []).length + " med programdata") : "EPG indlæses");
@@ -951,8 +962,24 @@
   }
 
   function handleKey(event) {
+    var code = event.keyCode || event.which || 0;
     var key = event.key || "";
-    var code = event.keyCode || event.which;
+    var remoteKeyByCode = {
+      8: "Backspace",
+      13: "Enter",
+      37: "ArrowLeft",
+      38: "ArrowUp",
+      39: "ArrowRight",
+      40: "ArrowDown",
+      10009: "Escape",
+      413: "MediaStop",
+      10252: "MediaPlayPause"
+    };
+    if (remoteKeyByCode[code]) key = remoteKeyByCode[code];
+    if (key === "Left") key = "ArrowLeft";
+    else if (key === "Up") key = "ArrowUp";
+    else if (key === "Right") key = "ArrowRight";
+    else if (key === "Down") key = "ArrowDown";
     var active = document.activeElement;
     var isBack = key === "Escape" || key === "Backspace" || code === 10009;
     var isEnter = key === "Enter" || code === 13;
