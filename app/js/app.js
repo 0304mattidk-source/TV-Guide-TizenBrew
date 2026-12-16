@@ -431,7 +431,6 @@
         soundTick();
         updateNavSelection(category.id);
         var target = byId("section-" + category.id);
-        if (target) target.scrollIntoView();
         focusFirstChannel(category.id);
       });
       el.categoryRail.appendChild(navButton);
