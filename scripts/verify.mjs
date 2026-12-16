@@ -16,6 +16,7 @@ const requiredConfig = [
   ["TV profile", '<tizen:profile name="tv-samsung"'],
   ["Internet permission", 'privilege name="http://tizen.org/privilege/internet"'],
   ["TV input permission", 'privilege name="http://tizen.org/privilege/tv.inputdevice"'],
+  ["Explicit external network origins", '<access origin="https://raw.githubusercontent.com" />'],
   ["App entry point", '<content src="app/index.html"']
 ];
 

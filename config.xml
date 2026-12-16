@@ -12,7 +12,25 @@
   <tizen:profile name="tv-samsung" />
   <tizen:privilege name="http://tizen.org/privilege/internet" />
   <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice" />
-  <access origin="*" subdomains="true" />
+    <access origin="http://khkbh.dk:8080" />
+  <access origin="http://sdream.info:8080" />
+  <access origin="http://stream.kkr.dk" />
+  <access origin="https://5eeb3940cfaa0.streamlock.net" />
+  <access origin="https://bygeremixd.alwaysdata.net" />
+  <access origin="https://cdn-lt-live.tv2lorry.dk" />
+  <access origin="https://cdn.jwplayer.com" />
+  <access origin="https://cdnapi.kaltura.com" />
+  <access origin="https://drlivedr2hls.akamaized.net" />
+  <access origin="https://drlivedrtvahls.akamaized.net" />
+  <access origin="https://encrypted-tbn0.gstatic.com" />
+  <access origin="https://i.ibb.co" />
+  <access origin="https://i.imgur.com" />
+  <access origin="https://images.pluto.tv" />
+  <access origin="https://jmp2.uk" />
+  <access origin="https://livecdn.euw1-0005.jwplive.com" />
+  <access origin="https://raw.githubusercontent.com" />
+  <access origin="https://streams.prd.commavservices.eu" />
+  <access origin="https://upload.wikimedia.org" />
   <tizen:content-security-policy>
     default-src 'self' https: data: blob:;
     script-src 'self';
