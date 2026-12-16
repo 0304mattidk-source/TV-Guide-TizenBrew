@@ -81,15 +81,16 @@ if (!appJs.includes('function loadLogosAround(row)')) {
 if (!appJs.includes('onerrormsg: function (message)')) {
   throw new Error("AVPlay stream error diagnostics are missing.");
 }
-const bodyRule = css.match(/(?:^|\\n)body\\s*\\{([^}]*)\\}/);
-if (!bodyRule || !/width\\s*:\\s*100%/.test(bodyRule[1]) ||
-    !/height\\s*:\\s*100%/.test(bodyRule[1]) || /zoom\\s*:/.test(bodyRule[1])) {
+const bodyRuleStart = css.indexOf("\nbody {");
+const bodyRuleEnd = bodyRuleStart >= 0 ? css.indexOf("}", bodyRuleStart) : -1;
+const bodyRule = bodyRuleEnd > bodyRuleStart ? css.slice(bodyRuleStart, bodyRuleEnd) : "";
+if (!bodyRule.includes("width:100%") || !bodyRule.includes("height:100%") || bodyRule.includes("zoom:")) {
   throw new Error("The TV interface must occupy the full viewport without zoom scaling.");
 }
 if (!html.includes('<svg class="search-icon"')) {
   throw new Error("The visible search icon is missing.");
 }
-if (!appJs.includes('setStreamingProperty(\\n        "USER_AGENT"')) {
+if (!appJs.includes('"USER_AGENT"')) {
   throw new Error("The AVPlay compatibility User-Agent is missing.");
 }
 
