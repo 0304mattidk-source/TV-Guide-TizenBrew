@@ -1,4 +1,4 @@
-name: Validate Tizen TV app
+name: Build and release TV Guide WGT
 
 on:
   push:
@@ -7,24 +7,21 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  verify:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-
       - name: Generate the TV-compatible PNG icon
         run: node scripts/prepare-icon.mjs
-
-      - name: Validate Tizen app and EPG
+      - name: Validate app, AVPlay integration and EPG
         run: |
           npm run verify
           node --check app/js/app.js
@@ -32,19 +29,43 @@ jobs:
           node --check scripts/prepare-icon.mjs
           node --check scripts/prepare-epg-channels.mjs
           node --check scripts/compact-epg.mjs
-
-      - name: Prepare Tizen Studio project archive
+      - name: Build unsigned WGT for legacy Developer Mode installation
+        shell: bash
         run: |
-          mkdir -p dist/tv-guide-tizen-project
-          cp config.xml package.json README.md icon.png dist/tv-guide-tizen-project/
-          cp -R app data scripts dist/tv-guide-tizen-project/
-          cd dist/tv-guide-tizen-project
-          zip -qr ../tv-guide-tizen-project.zip .
-
-      - name: Upload project source
+          set -euo pipefail
+          mkdir -p dist/wgt
+          cp config.xml icon.png dist/wgt/
+          cp -R app data dist/wgt/
+          (cd dist/wgt && zip -qr ../TV-Guide-Tizen.wgt .)
+          unzip -Z1 dist/TV-Guide-Tizen.wgt | grep -Fxq "config.xml"
+          unzip -Z1 dist/TV-Guide-Tizen.wgt | grep -Fxq "app/index.html"
+          unzip -Z1 dist/TV-Guide-Tizen.wgt | grep -Fxq "app/js/app.js"
+          unzip -Z1 dist/TV-Guide-Tizen.wgt | grep -Fxq "data/epg.json"
+      - name: Upload WGT and source project
         uses: actions/upload-artifact@v4
         with:
-          name: tv-guide-tizen-project-source
-          path: dist/tv-guide-tizen-project.zip
+          name: tv-guide-tizen-${{ github.run_number }}
+          path: |
+            dist/TV-Guide-Tizen.wgt
+            config.xml
+            app/
+            data/
+            scripts/
+            README.md
           if-no-files-found: error
           retention-days: 30
+      - name: Publish latest WGT release for TizenBrew Installer Desktop
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: TV Guide build ${{ github.run_number }}
+          body: |
+            Automatically generated from commit ${{ github.sha }}.
+
+            **Package:** unsigned Samsung Tizen Web App (`.wgt`) for the legacy Developer Mode installation path on Tizen TVs before Tizen 7.
+
+            Install through TizenBrew Installer Desktop using this repository:
+            `0304mattidk-source/TV-Guide-TizenBrew`
+          files: dist/TV-Guide-Tizen.wgt
+          make_latest: true
