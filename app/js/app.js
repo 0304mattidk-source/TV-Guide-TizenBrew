@@ -769,7 +769,7 @@
     if (!player || typeof player.setStreamingProperty !== "function") return;
     // ADAPTIVE_INFO is intended for adaptive HLS/DASH streams, not ordinary
     // progressive HTTP media. Avoid sending it to unrelated stream formats.
-    if (!/\\.(?:m3u8|mpd)(?:$|[?#])/i.test(streamUrl || "")) return;
+    if (!/\.(?:m3u8|mpd)(?:$|[?#])/i.test(streamUrl || "")) return;
     try {
       player.setStreamingProperty("ADAPTIVE_INFO", bitrateSetting(state.quality));
     } catch (error) {}
