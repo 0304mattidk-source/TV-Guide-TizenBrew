@@ -6,17 +6,26 @@
   var EPG_CACHE_KEY = "tv-guide-epg-cache-v1";
   var QUALITY_KEY = "tv-guide-quality-v1";
   var SOUND_KEY = "tv-guide-sounds-v1";
-  var CATEGORY_ICONS = {
-    "danske-kanaler":"🇩🇰","nyheder":"◉","sport":"◌","underholdning":"✦",
-    "reality":"◇","crime-and-cops":"⌕","film":"▣","dokumentar":"◫",
-    "serier":"▤","komedie":"☺","boern":"✧","livsstil":"⌂",
-    "kultur":"✺","politik":"▥","religion":"✦","motor":"◈","internationale":"◎"
+  var PLAYBACK_KEY = "tv-guide-playback-v1";
+
+  var QUALITY_LABELS = {
+    highest: "Højeste tilgængelige",
+    auto: "Automatisk",
+    "1080": "1080p · Full HD",
+    "720": "720p · HD",
+    "540": "540p",
+    "360": "360p"
+  };
+  var PLAYBACK_LABELS = {
+    ok: "Start når jeg trykker OK",
+    auto: "Start automatisk ved kanalvalg"
   };
 
   var state = {
     categories: [],
     epg: null,
-    quality: "HIGHEST",
+    quality: "highest",
+    playback: "ok",
     sounds: true,
     currentChannel: null,
     playerOpen: false,
@@ -28,6 +37,9 @@
   var el = {};
   var avplay = null;
   var toastTimer = null;
+  var autoPlayTimer = null;
+  var suppressAutoUntil = 0;
+  var activeDropdown = null;
 
   function byId(id) { return document.getElementById(id); }
 
@@ -40,10 +52,13 @@
   }
 
   function showToast(message) {
+    if (!el.toast) return;
     el.toast.textContent = message;
     el.toast.classList.remove("hidden");
     if (toastTimer) global.clearTimeout(toastTimer);
-    toastTimer = global.setTimeout(function () { el.toast.classList.add("hidden"); }, 2600);
+    toastTimer = global.setTimeout(function () {
+      el.toast.classList.add("hidden");
+    }, 2600);
   }
 
   function soundTick() {
@@ -136,12 +151,12 @@
       }));
       renderGuide();
       return categories;
-    }).catch(function (error) {
+    }).catch(function () {
       if (state.categories.length) {
         showToast("Kanallisten kunne ikke opdateres. Viser gemte data.");
         return state.categories;
       }
-      throw error;
+      throw new Error("Kanallisten kunne ikke hentes.");
     });
   }
 
@@ -154,6 +169,43 @@
     return hours + ":" + minutes;
   }
 
+  function formatDate(date) {
+    try {
+      var value = date.toLocaleDateString("da-DK", {
+        weekday: "long",
+        day: "numeric",
+        month: "long"
+      });
+      return value.charAt(0).toUpperCase() + value.slice(1);
+    } catch (error) {
+      return date.getDate() + ". " + (date.getMonth() + 1) + ".";
+    }
+  }
+
+  function updateTimeHeader() {
+    var now = new Date();
+    var start = new Date(now.getTime() - 30 * 60 * 1000);
+    el.timeGrid.innerHTML = "";
+    for (var i = 0; i < 4; i++) {
+      var tickTime = new Date(start.getTime() + i * 30 * 60 * 1000);
+      var tick = document.createElement("div");
+      tick.className = "time-tick" + (i === 1 ? " now-label" : "");
+      tick.textContent = formatTime(tickTime);
+      el.timeGrid.appendChild(tick);
+    }
+  }
+
+  function channelLogoClass(channel) {
+    var name = (channel.name || "").toLowerCase();
+    var category = (channel.categoryId || "").toLowerCase();
+    if (name.indexOf("dr") === 0) return "dr";
+    if (name.indexOf("tv 2") === 0) return "tv2";
+    if (category.indexOf("nyhed") !== -1) return "news";
+    if (category.indexOf("sport") !== -1) return "sport";
+    if (category.indexOf("film") !== -1) return "film";
+    return "";
+  }
+
   function renderTimeline(container, channel) {
     var now = new Date();
     var startWindow = now.getTime() - 30 * 60 * 1000;
@@ -162,6 +214,7 @@
     var programs = state.epg && global.TVGuideEPG ?
       global.TVGuideEPG.getPrograms(state.epg, channel.epgId) : [];
     var shown = [];
+
     for (var i = 0; i < programs.length; i++) {
       var start = Date.parse(programs[i].start);
       var stop = Date.parse(programs[i].stop);
@@ -184,60 +237,69 @@
       var clippedStop = Math.min(endWindow, entry.stop);
       var duration = Math.max(1, clippedStop - clippedStart);
       var block = document.createElement("div");
-      block.className = "program" + (entry.start <= now.getTime() && entry.stop > now.getTime() ? " current" : "");
-      block.style.flexGrow = String(duration / totalWindow * 100);
-      block.style.flexBasis = "0";
-      var time = document.createElement("time");
-      time.textContent = formatTime(new Date(clippedStart));
-      var title = document.createElement("strong");
+      var isCurrent = entry.start <= now.getTime() && entry.stop > now.getTime();
+      block.className = "program" + (isCurrent ? " current" : "");
+      block.style.flexBasis = (duration / totalWindow * 100) + "%";
+      block.style.flexGrow = "0";
+
+      var title = document.createElement("div");
+      title.className = "program-title";
       title.textContent = entry.item.title || "Program";
-      block.appendChild(time);
+      var time = document.createElement("div");
+      time.className = "program-time";
+      time.textContent = formatTime(new Date(clippedStart));
+
       block.appendChild(title);
-      if (entry.item.subtitle) {
-        var subtitle = document.createElement("small");
-        subtitle.textContent = entry.item.subtitle;
-        block.appendChild(subtitle);
-      }
+      block.appendChild(time);
       container.appendChild(block);
     });
 
     var marker = document.createElement("div");
-    marker.className = "now-marker";
-    marker.style.left = "25%";
-    var label = document.createElement("span");
-    label.className = "now-label";
-    label.textContent = "NU";
-    marker.appendChild(label);
+    marker.className = "now-line";
     container.appendChild(marker);
   }
 
   function createChannelRow(channel) {
     var button = document.createElement("button");
     button.type = "button";
-    button.className = "channel-row focusable";
+    button.className = "channel-row";
     button.setAttribute("data-channel-name", channel.name);
     button.setAttribute("aria-label", "Afspil " + channel.name);
 
     var logo = document.createElement("span");
-    logo.className = "channel-logo";
+    logo.className = "logo-tile " + channelLogoClass(channel);
     if (channel.logo) {
+      logo.classList.add("has-logo");
       var image = document.createElement("img");
+      image.className = "logo-image";
       image.src = channel.logo;
       image.alt = "";
       image.onerror = function () {
+        logo.classList.remove("has-logo");
         logo.innerHTML = "";
         var fallback = document.createElement("span");
-        fallback.className = "logo-fallback";
-        fallback.textContent = channel.name.substring(0, 2).toUpperCase();
+        fallback.className = "logo-main";
+        fallback.textContent = channel.name.substring(0, 3).toUpperCase();
+        var sub = document.createElement("span");
+        sub.className = "logo-sub";
+        sub.textContent = "TV";
         logo.appendChild(fallback);
+        logo.appendChild(sub);
       };
       logo.appendChild(image);
     } else {
       var fallbackLogo = document.createElement("span");
-      fallbackLogo.className = "logo-fallback";
-      fallbackLogo.textContent = channel.name.substring(0, 2).toUpperCase();
+      fallbackLogo.className = "logo-main";
+      fallbackLogo.textContent = channel.name.substring(0, 3).toUpperCase();
+      var fallbackSub = document.createElement("span");
+      fallbackSub.className = "logo-sub";
+      fallbackSub.textContent = "TV";
       logo.appendChild(fallbackLogo);
+      logo.appendChild(fallbackSub);
     }
+
+    var logoDivider = document.createElement("span");
+    logoDivider.className = "logo-divider";
 
     var info = document.createElement("span");
     info.className = "channel-info";
@@ -246,28 +308,43 @@
     name.textContent = channel.name;
     var current = state.epg && global.TVGuideEPG ?
       global.TVGuideEPG.getNowNext(state.epg, channel.epgId) : null;
-    var sub = document.createElement("span");
-    sub.className = "channel-sub";
+    var tag = document.createElement("span");
+    tag.className = "channel-tag";
     if (current && current.current) {
-      sub.textContent = "NU · " + current.current.title;
+      tag.textContent = "NU · " + current.current.title;
     } else if (current && current.next) {
-      sub.textContent = "NÆSTE · " + current.next.title;
+      tag.textContent = "NÆSTE · " + current.next.title;
     } else {
-      sub.textContent = channel.epgId ? "Programguide" : "Ingen EPG-ID";
+      tag.textContent = channel.epgId ? "Programguide" : "Programinfo ikke tilgængelig";
     }
     info.appendChild(name);
-    info.appendChild(sub);
+    info.appendChild(tag);
 
-    var timeline = document.createElement("span");
-    timeline.className = "timeline";
-    renderTimeline(timeline, channel);
+    var infoDivider = document.createElement("span");
+    infoDivider.className = "info-divider";
+
+    var track = document.createElement("span");
+    track.className = "program-track";
+    renderTimeline(track, channel);
 
     button.appendChild(logo);
+    button.appendChild(logoDivider);
     button.appendChild(info);
-    button.appendChild(timeline);
+    button.appendChild(infoDivider);
+    button.appendChild(track);
+
     button.addEventListener("click", function () {
       soundTick();
       openPlayer(channel);
+    });
+    button.addEventListener("focus", function () {
+      if (state.playback === "auto") scheduleAutoPlay(channel);
+    });
+    button.addEventListener("blur", function () {
+      if (autoPlayTimer) {
+        global.clearTimeout(autoPlayTimer);
+        autoPlayTimer = null;
+      }
     });
     return button;
   }
@@ -282,6 +359,23 @@
     }
   }
 
+  function addSettingsTile() {
+    var settingsButton = document.createElement("button");
+    settingsButton.type = "button";
+    settingsButton.id = "settingsButton";
+    settingsButton.className = "settings-tile";
+    settingsButton.innerHTML =
+      '<span class="settings-glyph" aria-hidden="true">⚙</span>' +
+      '<span class="settings-text"><span class="settings-name">Indstillinger</span>' +
+      '<span class="settings-sub">Video, afspilning og lyd</span></span>';
+    settingsButton.addEventListener("click", function () {
+      soundTick();
+      openSettings();
+    });
+    el.categoryRail.appendChild(settingsButton);
+    el.settingsButton = settingsButton;
+  }
+
   function renderGuide() {
     el.categoryRail.innerHTML = "";
     el.sections.innerHTML = "";
@@ -292,20 +386,17 @@
       var count = category.channels ? category.channels.length : 0;
       var navButton = document.createElement("button");
       navButton.type = "button";
-      navButton.className = "category-tile focusable" + (state.selectedCategory === category.id ? " selected" : "");
+      navButton.className = "category-tile" +
+        (state.selectedCategory === category.id ? " selected" : "");
       navButton.setAttribute("data-category", category.id);
-      var icon = document.createElement("span");
-      icon.className = "category-icon";
-      icon.textContent = CATEGORY_ICONS[category.id] || "◦";
-      var labels = document.createElement("span");
-      var strong = document.createElement("strong");
-      strong.textContent = category.name;
-      var small = document.createElement("small");
-      small.textContent = count + (count === 1 ? " kanal" : " kanaler");
-      labels.appendChild(strong);
-      labels.appendChild(small);
-      navButton.appendChild(icon);
-      navButton.appendChild(labels);
+      var categoryName = document.createElement("div");
+      categoryName.className = "category-name";
+      categoryName.textContent = category.name;
+      var categoryCount = document.createElement("div");
+      categoryCount.className = "category-count";
+      categoryCount.textContent = count + (count === 1 ? " kanal" : " kanaler");
+      navButton.appendChild(categoryName);
+      navButton.appendChild(categoryCount);
       navButton.addEventListener("click", function () {
         soundTick();
         updateNavSelection(category.id);
@@ -325,36 +416,45 @@
       section.className = "section";
       section.id = "section-" + category.id;
       section.setAttribute("data-section-category", category.id);
+
       var heading = document.createElement("div");
-      heading.className = "section-heading";
-      var title = document.createElement("h2");
+      heading.className = "group-heading";
+      var title = document.createElement("span");
+      title.className = "group-heading-label";
       title.textContent = category.name;
       var countLabel = document.createElement("span");
+      countLabel.className = "group-count";
       countLabel.textContent = filtered.length + (filtered.length === 1 ? " kanal" : " kanaler");
       heading.appendChild(title);
       heading.appendChild(countLabel);
       section.appendChild(heading);
+
       filtered.forEach(function (channel) {
         section.appendChild(createChannelRow(channel));
       });
       el.sections.appendChild(section);
     });
 
-    // Keep Settings inside the same scrollable category rail, after all categories.
-    el.categoryRail.appendChild(el.settingsButton);
-
+    addSettingsTile();
     el.emptyState.classList.toggle("hidden", visibleCount > 0);
-    if (!state.selectedCategory && state.categories.length) updateNavSelection(state.categories[0].id);
+    if (!state.selectedCategory && state.categories.length) {
+      updateNavSelection(state.categories[0].id);
+    }
+
     var total = state.allChannels.length;
     el.statusLine.textContent = total + " kanalplaceringer · " +
       (state.epg ? ((state.epg.channels || []).length + " med programdata") : "EPG indlæses");
+    el.guideMeta.textContent = "PROGRAMMER · 2 TIMER";
   }
 
   function focusFirstChannel(categoryId) {
     var section = byId("section-" + categoryId);
     if (!section) return;
     var row = section.querySelector(".channel-row");
-    if (row) row.focus();
+    if (row) {
+      row.focus();
+      row.scrollIntoView();
+    }
   }
 
   function moveVerticalFocus(active, direction) {
@@ -375,7 +475,7 @@
       return false;
     }
 
-    if (active === el.searchFocus && direction > 0) {
+    if ((active === el.searchFocus || active === el.searchInput) && direction > 0) {
       var firstRow = el.sections.querySelector(".channel-row");
       if (firstRow) {
         firstRow.focus();
@@ -401,9 +501,7 @@
         el.searchFocus.focus();
         return true;
       }
-      return false;
     }
-
     return false;
   }
 
@@ -422,7 +520,7 @@
       el.epgStatus.textContent = count + " kanaler med programdata · " + formatTime(data.updatedAt);
       renderGuide();
       return data;
-    }).catch(function (error) {
+    }).catch(function () {
       el.epgStatus.textContent = "Programdata kan ikke hentes lige nu";
       showToast("EPG kunne ikke hentes. Prøv igen senere.");
       return null;
@@ -431,19 +529,40 @@
 
   function openSettings() {
     el.settingsOverlay.classList.remove("hidden");
-    el.settingsButton.blur();
+    el.settingsOverlay.setAttribute("aria-hidden", "false");
+    if (el.settingsButton) el.settingsButton.blur();
     el.settingsClose.focus();
   }
 
+  function closeDropdown() {
+    if (!activeDropdown) return false;
+    activeDropdown.menu.classList.remove("open");
+    activeDropdown.trigger.setAttribute("aria-expanded", "false");
+    activeDropdown.trigger.focus();
+    activeDropdown = null;
+    return true;
+  }
+
   function closeSettings() {
+    closeDropdown();
     el.settingsOverlay.classList.add("hidden");
-    el.settingsButton.focus();
+    el.settingsOverlay.setAttribute("aria-hidden", "true");
+    if (el.settingsButton) el.settingsButton.focus();
+  }
+
+  function bitrateSetting(quality) {
+    if (quality === "auto") return "STARTBITRATE=AVERAGE";
+    if (quality === "1080") return "STARTBITRATE=5000";
+    if (quality === "720") return "STARTBITRATE=1500";
+    if (quality === "540") return "STARTBITRATE=900";
+    if (quality === "360") return "STARTBITRATE=500";
+    return "STARTBITRATE=HIGHEST";
   }
 
   function applyQuality(player) {
     if (!player || typeof player.setStreamingProperty !== "function") return;
     try {
-      player.setStreamingProperty("ADAPTIVE_INFO", "STARTBITRATE=" + state.quality);
+      player.setStreamingProperty("ADAPTIVE_INFO", bitrateSetting(state.quality));
     } catch (error) {}
   }
 
@@ -452,10 +571,16 @@
   }
 
   function openPlayer(channel) {
+    if (autoPlayTimer) {
+      global.clearTimeout(autoPlayTimer);
+      autoPlayTimer = null;
+    }
     state.currentChannel = channel;
     state.playerOpen = true;
     el.playerTitle.textContent = channel.name;
+    el.playerLogo.textContent = channel.name.substring(0, 3).toUpperCase();
     el.playerOverlay.classList.remove("hidden");
+    el.playerOverlay.setAttribute("aria-hidden", "false");
     setPlayerStatus("Forbinder til stream…");
     soundTick();
 
@@ -470,21 +595,19 @@
           }
         } catch (ignore) {}
         avplay.open(channel.stream);
+        applyQuality(avplay);
         if (typeof avplay.setListener === "function") {
           avplay.setListener({
             onbufferingstart: function () { setPlayerStatus("Indlæser…"); },
             onbufferingcomplete: function () { setPlayerStatus("Live"); },
             oncurrentplaytime: function () {},
             onstreamcompleted: function () { closePlayer(); },
-            onerror: function (error) {
+            onerror: function () {
               setPlayerStatus("Afspilningsfejl");
               showToast("Streamen kunne ikke afspilles på TV'et.");
             }
           });
         }
-        applyQuality(avplay);
-        // AVPlay coordinates always use a 1920x1080 base, regardless of
-        // the Web App viewport size. Convert the full-screen CSS viewport.
         var viewportWidth = document.documentElement.clientWidth || 1920;
         var viewportHeight = document.documentElement.clientHeight || 1080;
         var avplayScale = 1920 / viewportWidth;
@@ -523,6 +646,7 @@
   function closePlayer() {
     if (!state.playerOpen) return;
     state.playerOpen = false;
+    suppressAutoUntil = new Date().getTime() + 1200;
     try {
       if (avplay) {
         var playerState = avplay.getState();
@@ -532,16 +656,18 @@
     } catch (error) {}
     avplay = null;
     el.playerOverlay.classList.add("hidden");
-    if (state.currentChannel) {
+    el.playerOverlay.setAttribute("aria-hidden", "true");
+    var channelToRestore = state.currentChannel;
+    state.currentChannel = null;
+    if (channelToRestore) {
       var rows = el.sections.querySelectorAll(".channel-row");
       for (var i = 0; i < rows.length; i++) {
-        if (rows[i].getAttribute("data-channel-name") === state.currentChannel.name) {
+        if (rows[i].getAttribute("data-channel-name") === channelToRestore.name) {
           rows[i].focus();
           break;
         }
       }
     }
-    state.currentChannel = null;
     soundTick();
   }
 
@@ -559,18 +685,34 @@
     } catch (error) {}
   }
 
+  function scheduleAutoPlay(channel) {
+    if (new Date().getTime() < suppressAutoUntil || state.playerOpen) return;
+    if (autoPlayTimer) global.clearTimeout(autoPlayTimer);
+    autoPlayTimer = global.setTimeout(function () {
+      autoPlayTimer = null;
+      if (state.playback === "auto" && document.activeElement &&
+          document.activeElement.getAttribute("data-channel-name") === channel.name) {
+        openPlayer(channel);
+      }
+    }, 500);
+  }
+
   function openSearch() {
     state.searchOpen = true;
+    el.searchWrap.classList.add("editing");
     el.searchFocus.classList.add("hidden");
     el.searchInput.classList.remove("hidden");
+    el.searchInput.readOnly = false;
     el.searchInput.focus();
   }
 
   function closeSearch() {
     state.searchOpen = false;
     el.searchInput.value = "";
+    el.searchInput.readOnly = true;
     el.searchInput.classList.add("hidden");
     el.searchFocus.classList.remove("hidden");
+    el.searchWrap.classList.remove("editing");
     renderGuide();
     el.searchFocus.focus();
   }
@@ -580,6 +722,78 @@
     var keys = ["MediaPlayPause", "MediaStop", "MediaFastForward", "MediaRewind", "ChannelUp", "ChannelDown"];
     for (var i = 0; i < keys.length; i++) {
       try { global.tizen.tvinputdevice.registerKey(keys[i]); } catch (error) {}
+    }
+  }
+
+  function setQuality(value, showMessage) {
+    if (!QUALITY_LABELS[value]) return;
+    state.quality = value;
+    el.qualitySelect.value = value;
+    el.quickQualitySelect.value = value;
+    el.qualityDropdownValue.textContent = QUALITY_LABELS[value];
+    var options = el.qualityDropdownMenu.querySelectorAll(".dropdown-option");
+    for (var i = 0; i < options.length; i++) {
+      var selected = options[i].getAttribute("data-value") === value;
+      options[i].classList.toggle("selected-option", selected);
+    }
+    cacheWrite(QUALITY_KEY, value);
+    if (showMessage) showToast("Videokvalitet gemt. Gælder næste kanalstart.");
+  }
+
+  function setPlayback(value, showMessage) {
+    if (!PLAYBACK_LABELS[value]) return;
+    state.playback = value;
+    el.playbackSelect.value = value;
+    el.playbackDropdownValue.textContent = PLAYBACK_LABELS[value];
+    var options = el.playbackDropdownMenu.querySelectorAll(".dropdown-option");
+    for (var i = 0; i < options.length; i++) {
+      var selected = options[i].getAttribute("data-value") === value;
+      options[i].classList.toggle("selected-option", selected);
+    }
+    cacheWrite(PLAYBACK_KEY, value);
+    el.playbackSaved.textContent = value === "auto" ?
+      "Kanalen starter, når den får fokus i kanaloversigten." :
+      "Afspilning starter først, når du trykker OK.";
+    if (showMessage) showToast("Afspilningsvalg gemt.");
+  }
+
+  function updateSoundUI() {
+    el.soundToggle.setAttribute("aria-pressed", state.sounds ? "true" : "false");
+    el.soundToggleLabel.textContent = state.sounds ? "Til" : "Fra";
+    el.soundSaved.textContent = state.sounds ? "Lydeffekter er slået til." : "Lydeffekter er slået fra.";
+  }
+
+  function setSoundEnabled(enabled) {
+    state.sounds = !!enabled;
+    cacheWrite(SOUND_KEY, String(state.sounds));
+    updateSoundUI();
+    if (state.sounds) soundTick();
+  }
+
+  function setupDropdown(trigger, menu, onSelect) {
+    trigger.addEventListener("click", function () {
+      if (activeDropdown && activeDropdown.menu !== menu) closeDropdown();
+      if (menu.classList.contains("open")) {
+        closeDropdown();
+        return;
+      }
+      menu.classList.add("open");
+      trigger.setAttribute("aria-expanded", "true");
+      activeDropdown = { trigger: trigger, menu: menu };
+      var first = menu.querySelector(".dropdown-option");
+      if (first) first.focus();
+    });
+
+    var options = menu.querySelectorAll(".dropdown-option");
+    for (var i = 0; i < options.length; i++) {
+      options[i].addEventListener("click", function () {
+        var option = this;
+        onSelect(option.getAttribute("data-value"));
+        menu.classList.remove("open");
+        trigger.setAttribute("aria-expanded", "false");
+        activeDropdown = null;
+        trigger.focus();
+      });
     }
   }
 
@@ -594,6 +808,11 @@
       if (state.playerOpen) {
         event.preventDefault();
         closePlayer();
+        return;
+      }
+      if (activeDropdown) {
+        event.preventDefault();
+        closeDropdown();
         return;
       }
       if (!el.settingsOverlay.classList.contains("hidden")) {
@@ -625,9 +844,29 @@
       return;
     }
 
-    if ((key === "ArrowUp" || key === "ArrowDown") &&
-        el.settingsOverlay.classList.contains("hidden") &&
-        active !== el.searchInput) {
+    if (active === el.searchInput && key === "Enter") {
+      event.preventDefault();
+      el.searchInput.blur();
+      return;
+    }
+
+    if (!el.settingsOverlay.classList.contains("hidden")) {
+      if (activeDropdown && (key === "ArrowDown" || key === "ArrowUp")) {
+        var options = activeDropdown.menu.querySelectorAll(".dropdown-option");
+        var index = -1;
+        for (var i = 0; i < options.length; i++) {
+          if (options[i] === active) index = i;
+        }
+        var next = index + (key === "ArrowDown" ? 1 : -1);
+        if (next >= 0 && next < options.length) {
+          event.preventDefault();
+          options[next].focus();
+        }
+      }
+      return;
+    }
+
+    if ((key === "ArrowUp" || key === "ArrowDown") && active !== el.searchInput) {
       if (moveVerticalFocus(active, key === "ArrowDown" ? 1 : -1)) {
         event.preventDefault();
         return;
@@ -662,40 +901,66 @@
       }
     }
 
-    if (key === "MediaStop" || code === 413) {
-      closePlayer();
-    }
+    if (key === "MediaStop" || code === 413) closePlayer();
   }
 
   function updateClock() {
     var now = new Date();
-    el.clock.textContent = formatTime(now);
+    el.clockTime.textContent = formatTime(now);
+    el.clockDate.textContent = formatDate(now);
+    updateTimeHeader();
   }
 
   function init() {
     el.categoryRail = byId("categoryRail");
     el.sections = byId("channelSections");
     el.statusLine = byId("statusLine");
-    el.clock = byId("clock");
+    el.guideMeta = byId("guideMeta");
+    el.clockTime = byId("clockTime");
+    el.clockDate = byId("clockDate");
+    el.timeGrid = byId("timeGrid");
+    el.channelScroll = byId("channelScroll");
+    el.searchWrap = byId("searchWrap");
     el.searchFocus = byId("searchFocus");
     el.searchInput = byId("searchInput");
     el.emptyState = byId("emptyState");
-    el.settingsButton = byId("settingsButton");
     el.settingsOverlay = byId("settingsOverlay");
     el.settingsClose = byId("settingsClose");
     el.qualitySelect = byId("qualitySelect");
+    el.quickQualitySelect = byId("quickQualitySelect");
+    el.qualityDropdownTrigger = byId("qualityDropdownTrigger");
+    el.qualityDropdownMenu = byId("qualityDropdownMenu");
+    el.qualityDropdownValue = byId("qualityDropdownValue");
+    el.qualitySaved = byId("qualitySaved");
+    el.playbackSelect = byId("playbackSelect");
+    el.playbackDropdownTrigger = byId("playbackDropdownTrigger");
+    el.playbackDropdownMenu = byId("playbackDropdownMenu");
+    el.playbackDropdownValue = byId("playbackDropdownValue");
+    el.playbackSaved = byId("playbackSaved");
     el.soundToggle = byId("soundToggle");
+    el.soundToggleLabel = byId("soundToggleLabel");
+    el.soundSaved = byId("soundSaved");
+    el.soundTestButton = byId("soundTestButton");
     el.epgStatus = byId("epgStatus");
     el.epgRefresh = byId("epgRefresh");
     el.playerOverlay = byId("playerOverlay");
     el.playerTitle = byId("playerTitle");
+    el.playerLogo = byId("playerLogo");
     el.playerStatus = byId("playerStatus");
     el.toast = byId("toast");
 
-    state.quality = cacheRead(QUALITY_KEY) || "HIGHEST";
+    var savedQuality = cacheRead(QUALITY_KEY) || "highest";
+    if (savedQuality === "HIGHEST") savedQuality = "highest";
+    if (savedQuality === "AVERAGE") savedQuality = "auto";
+    if (savedQuality === "LOWEST") savedQuality = "360";
+    if (!QUALITY_LABELS[savedQuality]) savedQuality = "highest";
+    var savedPlayback = cacheRead(PLAYBACK_KEY) || "ok";
+    if (!PLAYBACK_LABELS[savedPlayback]) savedPlayback = "ok";
     state.sounds = cacheRead(SOUND_KEY) !== "false";
-    el.qualitySelect.value = state.quality;
-    el.soundToggle.checked = state.sounds;
+
+    setQuality(savedQuality, false);
+    setPlayback(savedPlayback, false);
+    updateSoundUI();
 
     el.searchFocus.addEventListener("click", openSearch);
     el.searchInput.addEventListener("input", renderGuide);
@@ -705,17 +970,26 @@
         closeSearch();
       }
     });
-    el.settingsButton.addEventListener("click", function () { soundTick(); openSettings(); });
+
     el.settingsClose.addEventListener("click", closeSettings);
-    el.qualitySelect.addEventListener("change", function () {
-      state.quality = el.qualitySelect.value;
-      cacheWrite(QUALITY_KEY, state.quality);
-      showToast("Billedkvalitet gemt. Gælder næste kanalstart.");
+    el.qualityDropdownTrigger.addEventListener("click", function () {});
+    el.playbackDropdownTrigger.addEventListener("click", function () {});
+    setupDropdown(el.qualityDropdownTrigger, el.qualityDropdownMenu, function (value) {
+      setQuality(value, true);
     });
-    el.soundToggle.addEventListener("change", function () {
-      state.sounds = !!el.soundToggle.checked;
-      cacheWrite(SOUND_KEY, String(state.sounds));
+    setupDropdown(el.playbackDropdownTrigger, el.playbackDropdownMenu, function (value) {
+      setPlayback(value, true);
+    });
+
+    el.quickQualitySelect.addEventListener("change", function () {
+      setQuality(el.quickQualitySelect.value, true);
+    });
+    el.soundToggle.addEventListener("click", function () {
+      setSoundEnabled(!state.sounds);
+    });
+    el.soundTestButton.addEventListener("click", function () {
       soundTick();
+      showToast(state.sounds ? "Kliklyd afspillet." : "Slå lydeffekter til for at afprøve lyden.");
     });
     el.epgRefresh.addEventListener("click", function () {
       loadEPG(true);
