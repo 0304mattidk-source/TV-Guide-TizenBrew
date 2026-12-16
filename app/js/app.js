@@ -900,11 +900,26 @@
   // Explicit directional focus is needed because Tizen 4 does not provide
   // consistent browser-style tab navigation for TV remote arrow keys.
   function moveSettingsFocus(active, direction) {
-    var selector = ".settings-close, .dropdown-trigger, .sound-toggle, .sound-test-button, #epgRefresh";
     if (activeDropdown) {
-      selector += ", .dropdown-option";
+      var options = activeDropdown.menu.querySelectorAll(".dropdown-option");
+      var optionIndex = -1;
+      for (var o = 0; o < options.length; o++) {
+        if (options[o] === active) {
+          optionIndex = o;
+          break;
+        }
+      }
+      if (optionIndex === -1) return false;
+      var optionNext = optionIndex + direction;
+      if (optionNext >= 0 && optionNext < options.length) {
+        options[optionNext].focus();
+      }
+      return true;
     }
-    var candidates = el.settingsOverlay.querySelectorAll(selector);
+
+    var candidates = el.settingsOverlay.querySelectorAll(
+      ".settings-close, .dropdown-trigger, .sound-toggle, .sound-test-button, #epgRefresh"
+    );
     var visible = [];
     for (var i = 0; i < candidates.length; i++) {
       var rect = candidates[i].getBoundingClientRect();
