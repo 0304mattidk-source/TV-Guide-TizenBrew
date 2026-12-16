@@ -1,78 +1,77 @@
 # TV Guide – Samsung Tizen 4.0
 
-Dansk TV-guide til Samsung Smart TV, bygget som en **selvstændig Tizen Web App (.wgt)**. Appen er målrettet Samsung The Frame fra 2018 med Tizen 4.0.
+Dansk programguide og live-TV-app til Samsung The Frame fra 2018 med Tizen 4.0.
 
-Dette projekt er ikke et TizenBrew-modul. Det bruger TizenBrew Installer Desktop på Windows alene som installationsværktøj til den færdigbyggede WGT-fil.
+Appen bygges som en **selvstændig Samsung Tizen Web App (.wgt)**. Den er ikke et TizenBrew-modul. TizenBrew Installer Desktop på Windows bruges kun til at hente og installere WGT-pakken.
 
 ## Funktioner
 
 - Dansk kanaloversigt med kategorier fra [kanal-liste-iptv](https://github.com/0304mattidk-source/kanal-liste-iptv).
 - EPG-programguide med lokal cache.
-- Native Samsung AVPlay til live-streams, herunder HLS, når streamens codec og format understøttes af TV'et.
+- Samsungs AVPlay-afspiller til live-streams, herunder HLS, når TV'ets Tizen 4.0-afspiller understøtter streamens format og codecs.
 - Fjernbetjeningsnavigation og søgning.
 - Mørkt Apple TV-inspireret brugerinterface.
-- Kvalitetsindstilling for adaptiv afspilning og lydeffekter.
+- Indstillinger for adaptiv billedkvalitet og lydeffekter.
 
-## Hvorfor AVPlay?
+## Videoafspilning
 
-Samsung skelner mellem almindelig HTML5-video og AVPlay. AVPlay er Samsungs TV-afspiller-API til blandt andet adaptiv streaming. Appen indlæser derfor Samsungs `$WEBAPIS/webapis/webapis.js`, opretter et `application/avplayer`-objekt og bruger `webapis.avplay` til at åbne, forberede og afspille streamen.
+Appen indlæser Samsungs `$WEBAPIS/webapis/webapis.js` og bruger `webapis.avplay` sammen med et `application/avplayer`-objekt. AVPlay er Samsungs TV-afspiller-API til blandt andet adaptiv streaming.
 
-Det betyder ikke, at alle streams nødvendigvis virker: TV'ets Tizen 4.0-afspiller skal understøtte den konkrete streamtype, videokodek, lydkodek og eventuelle DRM. Krypterede betalingsstreams kræver desuden den relevante DRM-licensintegration.
+Det betyder ikke, at alle streams nødvendigvis virker. TV'ets Tizen 4.0-afspiller skal understøtte den konkrete streamtype, video- og lydcodec samt eventuel DRM. Betalingsstreams med DRM kræver desuden den relevante licensintegration.
 
 ## Projektstruktur
 
 ```
-config.xml                 Tizen-manifest (Tizen 4.0 / Samsung TV)
-app/index.html             Appens startside + Samsung webapis.js
-app/styles.css             Brugerflade
-app/js/app.js              Kanalvisning, fjernbetjening og AVPlay
-app/js/epg.js              Indlæsning og cache af programdata
-data/epg.json              Kompakte EPG-data
-icon.png                   Appikon (genereres fra icon.png.base64)
-scripts/package-tizen.ps1  Lokal build og signering med Tizen Studio
+config.xml          Tizen-manifest (Samsung TV / Tizen 4.0)
+app/index.html      Appens startside + Samsung webapis.js
+app/styles.css      Brugerflade
+app/js/app.js       Kanalvisning, fjernbetjening og AVPlay
+app/js/epg.js       Indlæsning og cache af programdata
+data/epg.json       Kompakte EPG-data
+icon.png            TV-appens ikon
+scripts/            EPG- og buildværktøjer
 ```
 
-## Byg og signér på Windows
+## Installation uden selv at oprette et certifikat
 
-Samsung TV kræver en signeret WGT. GitHub Actions kan kontrollere projektet, men kan ikke signere til dit TV uden adgang til din private certifikatprofil. Derfor foregår signeringen lokalt på din PC med Tizen Studio; certifikatets private nøgler skal ikke uploades til GitHub eller deles i chatten.
+Dette projekt udgiver en WGT-pakke uden en privat certifikatprofil. Den er målrettet den ældre Developer Mode-installationsvej på Samsung TV før Tizen 7, som TizenBrew Installer Desktop bruger. TizenBrew Installer beskriver separat automatisk resignering til Tizen 7 og nyere; derfor bruger vi ikke den nyere Samsung-login-/certifikatflow til dit Tizen 4.0-TV.
 
-1. Kontrollér i Tizen Studio → **Package Manager → SDK Tools**, at **Web CLI** er installeret. Samsung angiver Web CLI som et krav til webapp-builds.
-2. Åbn Tizen Studio → **Tools → Certificate Manager**.
-3. Kontrollér, at du har en Samsung TV-certifikatprofil, og notér profilens navn præcist.
-4. Åbn PowerShell i projektmappen.
-5. Kør:
+1. Slå **Developer Mode** til på TV'et.
+2. Sæt **Host PC IP** til Windows-PC'ens lokale IP-adresse.
+3. Genstart TV'et, hvis det beder om det.
+4. Åbn **TizenBrew Installer Desktop** på Windows.
+5. Vælg installation fra GitHub-repository.
+6. Indtast:
+
+   `0304mattidk-source/TV-Guide-TizenBrew`
+
+7. Installer den seneste release, som indeholder `TV-Guide-Tizen.wgt`.
+
+Du skal ikke åbne TizenBrew-appen på TV'et eller tilføje et modul i Module Manager.
+
+**Vigtigt:** TizenBrew-dokumentationen beskriver ældre TV-installationer og Tizen 7+-resignering forskelligt, men vi har endnu ikke gennemført en fysisk installation af netop denne WGT på dit The Frame. Hvis TV'et eller Installer Desktop afviser pakken med en signaturfejl, skal vi bruge fejlteksten til at vælge næste installationsvej. Det er ikke nødvendigt at dele certifikater eller adgangskoder her.
+
+## Lokal WGT-build på Windows
+
+Du kan også lave samme WGT lokalt uden Tizen Studio:
 
 ```powershell
-.\scripts\package-tizen.ps1 -ProfileName "DIT_CERTIFIKATPROFILNAVN"
+.\scripts\package-tizen.ps1
 ```
 
-Scriptet finder Tizen CLI, genskaber en ren build-mappe med kun appens runtime-filer, bygger webappen, pakker og signerer en WGT og kopierer den til:
+Det opretter:
 
 ```
 release/TV-Guide-Tizen.wgt
 ```
 
-Hvis Tizen Studio er installeret et andet sted end `C:\tizen-studio`, så sæt miljøvariablen `TIZEN_STUDIO` til installationsmappen eller sørg for, at `tizen.bat` er i PATH.
+WGT er et ZIP-baseret Tizen Web App-format, hvor `config.xml` ligger i pakkens rod.
 
-## Installer med TizenBrew Installer Desktop
+## Automatisk GitHub Release
 
-1. Kontrollér, at TV'et stadig har Developer Mode slået til, og at Host PC IP peger på Windows-PC'ens IP-adresse.
-2. Genstart TV'et efter ændring af Developer Mode-indstillinger.
-3. Start **TizenBrew Installer Desktop** på Windows.
-4. Vælg installation fra en lokal WGT-fil, og vælg `release/TV-Guide-Tizen.wgt`.
-5. Når installationen er færdig, skal **TV Guide** kunne startes fra TV'ets Apps-liste.
+GitHub Actions kontrollerer manifestet, JavaScript-syntaksen, AVPlay-integrationen og EPG-dataene. Ved hver push til `main` bygges en WGT og udgives som en ny GitHub Release. TizenBrew Installer Desktop kan hente seneste release direkte fra repositoryet.
 
-Du skal ikke åbne TizenBrew-appen på TV'et eller tilføje et modul i Module Manager.
-
-### Installation direkte fra GitHub
-
-TizenBrew Installer Desktop kan også installere ud fra et GitHub-repository, når repositoryets seneste release indeholder en kompatibel WGT-fil. Denne kodebase udsender ikke en usigneret WGT som en færdig installationsfil: en WGT skal først signeres med din Samsung TV-certifikatprofil. Indtil en signeret WGT er lagt ved en GitHub Release, skal du vælge den lokale WGT-fil.
-
-## Signering og certifikater
-
-For Tizen 4.0 skal WGT'en være bygget med en certifikatprofil, som TV'et accepterer. TizenBrew Installers automatiske resignering er beskrevet til Tizen 7 og nyere; regn derfor ikke med, at Installer Desktop kan rette signaturen på en WGT til dette 2018-TV.
-
-Hvis installationen afviser pakken med en signaturfejl, skal den bygges igen med den korrekte profil i Tizen Studio. Skift ikke appens `tizen:application id` eller package-id efter første installation, da det kan få TV'et til at behandle pakken som en anden app.
+Pull requests og manuelle workflow-kørsler bygger også en testpakke som artifact, men udgiver ikke en release.
 
 ## Kanaler
 
@@ -91,7 +90,3 @@ EPG-workflowet opdaterer data automatisk hver dag kl. 03:25 UTC og kan startes m
 - Back / Return: luk afspiller eller indstillinger.
 - Play/Pause: pause eller genoptag afspilning, hvor streamen understøtter det.
 - Søgning åbnes først, når søgefeltet vælges med Enter.
-
-## GitHub Actions
-
-**Validate Tizen TV app** kontrollerer manifestet, AVPlay-integrationen, JavaScript-syntaksen og EPG-dataene. Workflowet gemmer et ZIP-arkiv med Tizen Studio-projektets kildefiler. Det er ikke en signeret WGT og kan ikke installeres direkte på TV'et.
