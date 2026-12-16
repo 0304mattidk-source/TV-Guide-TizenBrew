@@ -43,6 +43,8 @@
   var lastSoundAt = 0;
   var lastTimelineMinute = -1;
   var playerPrepareTimer = null;
+  var categoryScrollUpdateTimer = null;
+  var lastAvPlayDiagnostic = "";
 
   function byId(id) { return document.getElementById(id); }
 
@@ -389,6 +391,7 @@
     });
     button.addEventListener("focus", function () {
       soundTick();
+      updateNavSelection(channel.categoryId);
       loadLogosAround(button);
       if (state.playback === "auto") scheduleAutoPlay(channel);
     });
@@ -402,13 +405,53 @@
   }
 
   function updateNavSelection(categoryId) {
+    if (!categoryId) return;
     state.selectedCategory = categoryId;
     var buttons = el.categoryRail.querySelectorAll(".category-tile");
     for (var i = 0; i < buttons.length; i++) {
       var selected = buttons[i].getAttribute("data-category") === categoryId;
-      if (selected) buttons[i].classList.add("selected");
-      else buttons[i].classList.remove("selected");
+      buttons[i].classList.toggle("selected", selected);
+      if (selected) buttons[i].setAttribute("aria-current", "location");
+      else buttons[i].removeAttribute("aria-current");
     }
+  }
+
+  // Keep the category highlight synchronized with the section at the top
+  // of the channel list, even when the user scrolls without clicking a tile.
+  function updateCategoryFromScroll() {
+    if (!el.channelScroll || !el.sections) return;
+    var sections = el.sections.querySelectorAll(".section");
+    if (!sections.length) return;
+
+    var containerRect = el.channelScroll.getBoundingClientRect();
+    var anchorY = containerRect.top + 88;
+    var activeSection = null;
+    var firstVisible = null;
+
+    for (var i = 0; i < sections.length; i++) {
+      var rect = sections[i].getBoundingClientRect();
+      if (rect.bottom <= containerRect.top + 6) continue;
+      if (!firstVisible) firstVisible = sections[i];
+      if (rect.top <= anchorY) activeSection = sections[i];
+      else if (activeSection) break;
+      else {
+        activeSection = sections[i];
+        break;
+      }
+    }
+
+    if (!activeSection) activeSection = firstVisible || sections[0];
+    if (activeSection) {
+      updateNavSelection(activeSection.getAttribute("data-section-category"));
+    }
+  }
+
+  function scheduleCategoryScrollUpdate() {
+    if (categoryScrollUpdateTimer) return;
+    categoryScrollUpdateTimer = global.setTimeout(function () {
+      categoryScrollUpdateTimer = null;
+      updateCategoryFromScroll();
+    }, 40);
   }
 
   function addSettingsTile() {
@@ -508,6 +551,8 @@
         focusWithScroll(firstFocusableChannel, el.channelScroll);
       }
     }
+
+    updateCategoryFromScroll();
 
     var total = state.allChannels.length;
     el.statusLine.textContent = total + " kanalplaceringer · " +
@@ -683,6 +728,11 @@
 
   function describeAvPlayError(error) {
     if (error === null || typeof error === "undefined") return "Ukendt AVPlay-fejl";
+    if (typeof error === "number") {
+      return error === 0 ?
+        "UnknownError (kode 0; AVPlay returnerede ingen detaljer)" :
+        "AVPlay-fejlkode " + String(error);
+    }
     if (typeof error === "string") return error;
     var parts = [];
     if (error.name) parts.push(String(error.name));
@@ -692,6 +742,27 @@
       try { parts.push(JSON.stringify(error)); } catch (ignore) {}
     }
     return parts.join(" · ") || String(error);
+  }
+
+  function formatAvPlayDiagnostic(eventId, errorMessage) {
+    var detail = eventId ? String(eventId) : "AVPlay streamfejl";
+    if (!errorMessage) return detail;
+    var message = String(errorMessage);
+    try {
+      var parsed = JSON.parse(message);
+      if (parsed.error_code) detail = String(parsed.error_code);
+      if (parsed.detail_info) detail += " · " + String(parsed.detail_info);
+      if (parsed.connect_error) detail += " · forbindelse: " + JSON.stringify(parsed.connect_error);
+      if (parsed.http_status || parsed.status_code) {
+        detail += " · HTTP " + String(parsed.http_status || parsed.status_code);
+      }
+      if (!parsed.error_code && !parsed.detail_info && !parsed.connect_error) {
+        detail += " · " + message;
+      }
+    } catch (ignore) {
+      detail += " · " + message;
+    }
+    return detail;
   }
 
   function applyQuality(player, streamUrl) {
@@ -737,8 +808,10 @@
           }
         } catch (ignore) {}
         avplay.open(channel.stream);
-        applyQuality(avplay, channel.stream);
+        lastAvPlayDiagnostic = "";
         if (typeof avplay.setListener === "function") {
+          // Samsung recommends registering playback listeners while the
+          // player is in IDLE, before prepareAsync starts.
           avplay.setListener({
             onbufferingstart: function () { setPlayerStatus("Indlæser…"); },
             onbufferingcomplete: function () { setPlayerStatus("Live"); },
@@ -749,22 +822,28 @@
                 global.clearTimeout(playerPrepareTimer);
                 playerPrepareTimer = null;
               }
-              var detail = eventId ? String(eventId) : "ukendt AVPlay-fejl";
-              setPlayerStatus("Afspilningsfejl: " + detail);
-              showToast("AVPlay: " + detail);
+              lastAvPlayDiagnostic = formatAvPlayDiagnostic(eventId, "");
+              setPlayerStatus("Afspilningsfejl: " + lastAvPlayDiagnostic);
+              showToast("AVPlay: " + lastAvPlayDiagnostic);
             },
             onerrormsg: function (eventId, errorMessage) {
               if (playerPrepareTimer) {
                 global.clearTimeout(playerPrepareTimer);
                 playerPrepareTimer = null;
               }
-              var detail = eventId ? String(eventId) : "streamfejl";
-              if (errorMessage) detail += " · " + String(errorMessage);
-              setPlayerStatus("Streamfejl: " + detail);
-              showToast("Streamfejl: " + detail);
+              lastAvPlayDiagnostic = formatAvPlayDiagnostic(eventId, errorMessage);
+              setPlayerStatus("Streamfejl: " + lastAvPlayDiagnostic);
+              showToast("Streamfejl: " + lastAvPlayDiagnostic);
+            },
+            onevent: function (eventId, eventData) {
+              if (String(eventId) === "PLAYER_MSG_HTTP_ERROR_CODE") {
+                lastAvPlayDiagnostic = formatAvPlayDiagnostic("HTTP-fejl", eventData);
+                setPlayerStatus("HTTP-fejl: " + lastAvPlayDiagnostic);
+              }
             }
           });
         }
+        applyQuality(avplay, channel.stream);
         var viewportWidth = document.documentElement.clientWidth || 1920;
         var viewportHeight = document.documentElement.clientHeight || 1080;
         var avplayScale = 1920 / viewportWidth;
@@ -804,6 +883,7 @@
             playerPrepareTimer = null;
           }
           var prepareDetail = describeAvPlayError(prepareError);
+          if (lastAvPlayDiagnostic) prepareDetail += " · " + lastAvPlayDiagnostic;
           setPlayerStatus("Streamen kunne ikke indlæses: " + prepareDetail);
           showToast("AVPlay kunne ikke indlæse streamen: " + prepareDetail);
         });
@@ -1218,6 +1298,7 @@
     el.clockDate = byId("clockDate");
     el.timeGrid = byId("timeGrid");
     el.channelScroll = byId("channelScroll");
+    el.channelScroll.addEventListener("scroll", scheduleCategoryScrollUpdate);
     el.searchWrap = byId("searchWrap");
     el.searchFocus = byId("searchFocus");
     el.searchInput = byId("searchInput");

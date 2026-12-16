@@ -91,8 +91,13 @@ if (!html.includes('<svg class="search-icon"')) {
   throw new Error("The visible search icon is missing.");
 }
 if (!appJs.includes('function describeAvPlayError(error)') ||
-    !appJs.includes('onerrormsg: function (eventId, errorMessage)')) {
-  throw new Error("Detailed AVPlay error reporting is missing.");
+    !appJs.includes('onerrormsg: function (eventId, errorMessage)') ||
+    !appJs.includes('onevent: function (eventId, eventData)')) {
+  throw new Error("Detailed AVPlay and HTTP error reporting is missing.");
+}
+if (!appJs.includes('function updateCategoryFromScroll()') ||
+    !appJs.includes('scheduleCategoryScrollUpdate')) {
+  throw new Error("Category highlighting must follow channel-list scrolling.");
 }
 if (!appJs.includes('applyQuality(avplay, channel.stream)')) {
   throw new Error("Adaptive quality must be applied only with the stream URL.");
