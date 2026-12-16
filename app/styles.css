@@ -13,6 +13,9 @@
 * { box-sizing:border-box; }
 html, body { width:100%; height:100%; margin:0; overflow:hidden; background:transparent; }
 body {
+  width:80%;
+  height:80%;
+  zoom:1.25;
   color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
   letter-spacing:.005em;
@@ -54,12 +57,13 @@ button { border:0; cursor:pointer; }
 .category-name { font-size:14px; font-weight:560; color:#dfe4ec; line-height:1.2; }
 .category-count { font-size:11px; color:#7f8b9c; margin-top:5px; }
 .category-tile.selected { background:linear-gradient(135deg,rgba(208,222,247,.16),rgba(145,164,197,.075)); border-color:rgba(177,197,228,.18); box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.11); }
-.category-tile:focus, .category-tile.focused { outline:2px solid rgba(211,225,249,.42); outline-offset:2px; }
+.category-tile:focus, .category-tile.focused { outline:0; box-shadow:0 0 0 3px rgba(211,225,249,.42),inset 0 1px 0 rgba(255,255,255,.08); }
 .category-tile:hover { background:rgba(255,255,255,.085); }
 .settings-tile { width:100%; min-height:64px; flex:0 0 auto; margin-top:10px; display:flex; align-items:center; border:1px solid rgba(255,255,255,.055); border-radius:19px; text-align:left; padding:11px 15px; cursor:pointer; background:rgba(255,255,255,.035); box-shadow:inset 0 1px 0 rgba(255,255,255,.025); transition:background .16s ease,border-color .16s ease; }
 .settings-tile:hover, .settings-tile:focus, .settings-tile.focused { background:rgba(255,255,255,.09); border-color:rgba(177,197,228,.22); }
-.settings-tile:focus, .settings-tile.focused { outline:2px solid rgba(211,225,249,.42); outline-offset:2px; }
+.settings-tile:focus, .settings-tile.focused { outline:0; box-shadow:0 0 0 3px rgba(211,225,249,.42),inset 0 1px 0 rgba(255,255,255,.08); }
 .settings-glyph { width:30px; height:30px; flex:0 0 30px; border-radius:10px; background:rgba(255,255,255,.085); display:flex; align-items:center; justify-content:center; color:#cbd5e3; font-size:17px; margin-right:12px; }
+.settings-glyph svg { width:18px; height:18px; display:block; }
 .settings-text { min-width:0; }
 .settings-name { font-size:14px; font-weight:560; color:#dfe4ec; }
 .settings-sub { font-size:11px; color:#7f8b9c; margin-top:5px; }
@@ -83,7 +87,7 @@ button { border:0; cursor:pointer; }
 .channel-row { display:flex; width:100%; align-items:center; height:94px; flex:0 0 94px; margin-bottom:8px; padding:6px; border-radius:22px; background:linear-gradient(110deg,rgba(255,255,255,.075),rgba(255,255,255,.042)); border:1px solid rgba(255,255,255,.075); box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 9px 24px rgba(0,0,0,.12); position:relative; overflow:hidden; text-align:left; transition:border-color .15s ease,background .15s ease,transform .15s ease,box-shadow .15s ease; }
 .channel-row:hover { background:linear-gradient(110deg,rgba(255,255,255,.105),rgba(255,255,255,.055)); }
 .channel-row.selected { border-color:rgba(194,213,243,.33); background:linear-gradient(110deg,rgba(169,192,229,.145),rgba(255,255,255,.055)); box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 10px 28px rgba(0,0,0,.2); }
-.channel-row:focus, .channel-row.focused { outline:2px solid rgba(212,226,250,.55); outline-offset:2px; }
+.channel-row:focus, .channel-row.focused { outline:0; box-shadow:0 0 0 3px rgba(212,226,250,.55),inset 0 1px 0 rgba(255,255,255,.09); }
 .logo-tile { position:relative; width:80px; height:80px; flex:0 0 80px; border-radius:17px; background:linear-gradient(145deg,rgba(255,255,255,.15),rgba(255,255,255,.065)); border:1px solid rgba(2,7,14,.32); box-shadow:inset 0 1px 0 rgba(255,255,255,.09); display:flex; align-items:center; justify-content:center; flex-direction:column; overflow:hidden; }
 .logo-tile.has-logo { padding:0; background:rgba(255,255,255,.06); }
 .logo-main { font-size:18px; font-weight:760; letter-spacing:-.055em; color:#f5f7fb; }
@@ -145,8 +149,8 @@ button { border:0; cursor:pointer; }
   cursor:pointer;
 }
 .settings-close:hover, .settings-close:focus {
-  outline:2px solid rgba(212,226,250,.42);
-  outline-offset:2px;
+  outline:0;
+  box-shadow:0 0 0 3px rgba(212,226,250,.42);
   background:rgba(255,255,255,.12);
 }
 .settings-section-label { font-size:10px; color:#8693a6; letter-spacing:.16em; text-transform:uppercase; margin-bottom:9px; }
@@ -157,7 +161,7 @@ button { border:0; cursor:pointer; }
 .settings-option-desc { color:#8f9bad; font-size:11px; margin-top:5px; line-height:1.45; }
 .settings-dropdown-wrap { position:relative; flex:0 0 235px; min-width:0; }
 .dropdown-trigger { width:100%; min-height:42px; display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid rgba(255,255,255,.13); border-radius:13px; background:rgba(255,255,255,.075); color:#edf2f8; font:inherit; font-size:12px; text-align:left; cursor:pointer; }
-.dropdown-trigger:hover, .dropdown-trigger:focus, .dropdown-trigger.focused { outline:2px solid rgba(212,226,250,.42); outline-offset:2px; background:rgba(255,255,255,.12); }
+.dropdown-trigger:hover, .dropdown-trigger:focus, .dropdown-trigger.focused { outline:0; box-shadow:0 0 0 3px rgba(212,226,250,.42); background:rgba(255,255,255,.12); }
 .dropdown-chevron { color:#aeb9ca; font-size:17px; line-height:1; margin-left:8px; }
 .dropdown-menu { display:none; position:absolute; top:calc(100% + 8px); right:0; width:100%; z-index:40; padding:6px; border:1px solid rgba(255,255,255,.14); border-radius:15px; background:#202a39; box-shadow:0 16px 44px rgba(0,0,0,.46); }
 .dropdown-menu.open { display:block; }
@@ -165,7 +169,7 @@ button { border:0; cursor:pointer; }
 .dropdown-option:hover, .dropdown-option:focus, .dropdown-option.focused-option { background:rgba(196,214,242,.16); color:#fff; }
 .dropdown-option.selected-option:after { content:"✓"; float:right; color:#c8d8f4; }
 .settings-saved { margin-top:9px; color:#8998ab; font-size:11px; }
-.settings-control:focus { outline:2px solid rgba(212,226,250,.42); outline-offset:2px; }
+.settings-control:focus { outline:0; box-shadow:0 0 0 3px rgba(212,226,250,.42); }
 .sound-toggle { display:flex; align-items:center; min-width:94px; justify-content:flex-end; padding:6px 9px; border:1px solid rgba(255,255,255,.12); border-radius:999px; background:rgba(255,255,255,.055); color:#e8edf5; cursor:pointer; }
 .sound-toggle-track { width:36px; height:21px; border-radius:999px; background:#596476; padding:2px; display:flex; align-items:center; transition:background .16s ease; }
 .sound-toggle-thumb { width:17px; height:17px; border-radius:50%; background:#eef2f8; box-shadow:0 1px 3px rgba(0,0,0,.25); transform:translateX(0); transition:transform .16s ease; }
@@ -173,7 +177,7 @@ button { border:0; cursor:pointer; }
 .sound-toggle[aria-pressed="true"] .sound-toggle-thumb { transform:translateX(15px); }
 .sound-toggle-label { min-width:17px; text-align:left; font-size:12px; color:#cbd5e3; margin-left:10px; }
 .sound-test-button, .small-action { margin-top:14px; padding:10px 14px; border:1px solid rgba(255,255,255,.1); border-radius:12px; background:rgba(255,255,255,.065); color:#dce4ef; font:inherit; font-size:12px; cursor:pointer; }
-.sound-test-button:hover, .sound-test-button:focus, .small-action:hover, .small-action:focus { background:rgba(255,255,255,.12); outline:2px solid rgba(212,226,250,.35); outline-offset:2px; }
+.sound-test-button:hover, .sound-test-button:focus, .small-action:hover, .small-action:focus { background:rgba(255,255,255,.12); outline:0; box-shadow:0 0 0 3px rgba(212,226,250,.35); }
 .epg-row { min-height:70px; }
 .epg-row .small-action { margin-top:0; }
 .player-overlay { display:flex; position:fixed; z-index:20; top:0; right:0; bottom:0; left:0; background:transparent; align-items:flex-end; justify-content:center; pointer-events:none; }
@@ -225,3 +229,7 @@ button { border:0; cursor:pointer; }
 }
 .channel-search { height:100%; }
 #uiSound { display:none; }
+
+/* Older Tizen WebKit paints rectangular native focus rings unless every TV control supplies its own rounded ring. */
+button:focus { outline:0; }
+.channel-row { transition:none; }

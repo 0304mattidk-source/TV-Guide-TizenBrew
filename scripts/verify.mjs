@@ -71,6 +71,18 @@ if (!appJs.includes('var remoteKeyByCode = {') ||
 if (!appJs.includes("firstFocusableChannel")) {
   throw new Error("Automatic initial focus for remote navigation is missing.");
 }
+if (!appJs.includes('function finishSearch()') || !appJs.includes('finishSearch();')) {
+  throw new Error("Search must exit when the TV keyboard confirms Enter.");
+}
+if (!appJs.includes('function loadLogosAround(row)')) {
+  throw new Error("Channel logos must load lazily to reduce startup network load.");
+}
+if (!appJs.includes('onerrormsg: function (message)')) {
+  throw new Error("AVPlay stream error diagnostics are missing.");
+}
+if (!css.includes('zoom:1.25')) {
+  throw new Error("The TV interface scale adjustment is missing.");
+}
 
 const epg = JSON.parse(fs.readFileSync(path.join(root, "data/epg.json"), "utf8"));
 if (epg.schemaVersion !== 1 || !epg.programsByChannel || typeof epg.programsByChannel !== "object") {

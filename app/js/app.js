@@ -2,7 +2,7 @@
   "use strict";
 
   var CHANNEL_REPO = "https://raw.githubusercontent.com/0304mattidk-source/kanal-liste-iptv/main/";
-  var CHANNEL_CACHE_KEY = "tv-guide-channels-cache-v1";
+  var CHANNEL_CACHE_KEY = "tv-guide-channels-cache-v2";
   var EPG_CACHE_KEY = "tv-guide-epg-cache-v1";
   var QUALITY_KEY = "tv-guide-quality-v1";
   var SOUND_KEY = "tv-guide-sounds-v1";
@@ -42,6 +42,7 @@
   var activeDropdown = null;
   var lastSoundAt = 0;
   var lastTimelineMinute = -1;
+  var playerPrepareTimer = null;
 
   function byId(id) { return document.getElementById(id); }
 
@@ -281,6 +282,32 @@
     container.appendChild(marker);
   }
 
+  function loadChannelLogo(image) {
+    if (!image || image.getAttribute("data-loaded") === "true") return;
+    var source = image.getAttribute("data-src");
+    if (!source) return;
+    image.setAttribute("data-loaded", "true");
+    image.src = source;
+  }
+
+  function loadLogosAround(row) {
+    if (!row || !el.sections) return;
+    var rows = el.sections.querySelectorAll(".channel-row");
+    var index = -1;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i] === row) {
+        index = i;
+        break;
+      }
+    }
+    if (index < 0) return;
+    var start = Math.max(0, index - 4);
+    var end = Math.min(rows.length, index + 9);
+    for (var j = start; j < end; j++) {
+      loadChannelLogo(rows[j].querySelector(".logo-image"));
+    }
+  }
+
   function createChannelRow(channel) {
     var button = document.createElement("button");
     button.type = "button";
@@ -295,7 +322,7 @@
       logo.classList.add("has-logo");
       var image = document.createElement("img");
       image.className = "logo-image";
-      image.src = channel.logo;
+      image.setAttribute("data-src", channel.logo);
       image.alt = "";
       image.onerror = function () {
         logo.classList.remove("has-logo");
@@ -362,6 +389,7 @@
     });
     button.addEventListener("focus", function () {
       soundTick();
+      loadLogosAround(button);
       if (state.playback === "auto") scheduleAutoPlay(channel);
     });
     button.addEventListener("blur", function () {
@@ -389,7 +417,7 @@
     settingsButton.id = "settingsButton";
     settingsButton.className = "settings-tile";
     settingsButton.innerHTML =
-      '<span class="settings-glyph" aria-hidden="true">⚙</span>' +
+      '<span class="settings-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.7 2.94-.08-.02a1.7 1.7 0 0 0-1.75.62l-.05.07h-3.4l-.05-.07a1.7 1.7 0 0 0-1.75-.62l-.08.02-1.7-2.94.06-.06A1.7 1.7 0 0 0 9.6 15l-.08-.04v-3.4l.08-.04a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.7-2.94.08.02a1.7 1.7 0 0 0 1.75-.62l.05-.07h3.4l.05.07a1.7 1.7 0 0 0 1.75.62l.08-.02 1.7 2.94-.06.06A1.7 1.7 0 0 0 19.4 11.5l.08.04v3.4z" transform="translate(-2 -2)"></path></svg></span>' +
       '<span class="settings-text"><span class="settings-name">Indstillinger</span>' +
       '<span class="settings-sub">Video, afspilning og lyd</span></span>';
     settingsButton.addEventListener("focus", function () {
@@ -497,23 +525,8 @@
   }
 
   function animateContainerScroll(container) {
-    if (container._tvGuideScrollFrame) return;
-    var requestFrame = global.requestAnimationFrame || function (callback) {
-      return global.setTimeout(callback, 16);
-    };
-    function step() {
-      var target = container._tvGuideScrollTarget;
-      var current = container.scrollTop;
-      var difference = target - current;
-      if (Math.abs(difference) < 0.8) {
-        container.scrollTop = target;
-        container._tvGuideScrollFrame = 0;
-        return;
-      }
-      container.scrollTop = current + difference * 0.22;
-      container._tvGuideScrollFrame = requestFrame(step);
-    }
-    container._tvGuideScrollFrame = requestFrame(step);
+    if (!container) return;
+    container.scrollTop = container._tvGuideScrollTarget || 0;
   }
 
   function scrollFocusedIntoView(container, element) {
@@ -607,7 +620,7 @@
         return true;
       }
       if (direction < 0 && rowIndex === 0) {
-        el.searchFocus.focus();
+        focusWithScroll(el.searchFocus, el.channelScroll);
         return true;
       }
     }
@@ -684,6 +697,10 @@
       global.clearTimeout(autoPlayTimer);
       autoPlayTimer = null;
     }
+    if (playerPrepareTimer) {
+      global.clearTimeout(playerPrepareTimer);
+      playerPrepareTimer = null;
+    }
     state.currentChannel = channel;
     state.playerOpen = true;
     el.playerTitle.textContent = channel.name;
@@ -711,9 +728,24 @@
             onbufferingcomplete: function () { setPlayerStatus("Live"); },
             oncurrentplaytime: function () {},
             onstreamcompleted: function () { closePlayer(); },
-            onerror: function () {
-              setPlayerStatus("Afspilningsfejl");
-              showToast("Streamen kunne ikke afspilles på TV'et.");
+            onerror: function (errorType, errorData) {
+              if (playerPrepareTimer) {
+                global.clearTimeout(playerPrepareTimer);
+                playerPrepareTimer = null;
+              }
+              var detail = errorType ? String(errorType) : "ukendt AVPlay-fejl";
+              if (errorData) detail += " · " + String(errorData);
+              setPlayerStatus("Afspilningsfejl: " + detail);
+              showToast("AVPlay: " + detail);
+            },
+            onerrormsg: function (message) {
+              if (playerPrepareTimer) {
+                global.clearTimeout(playerPrepareTimer);
+                playerPrepareTimer = null;
+              }
+              var detail = message ? String(message) : "ukendt streamfejl";
+              setPlayerStatus("Streamfejl: " + detail);
+              showToast("Streamfejl: " + detail);
             }
           });
         }
@@ -729,17 +761,36 @@
         if (typeof avplay.setDisplayMethod === "function") {
           avplay.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
         }
+        var preparingPlayer = avplay;
+        playerPrepareTimer = global.setTimeout(function () {
+          playerPrepareTimer = null;
+          if (state.playerOpen && avplay === preparingPlayer) {
+            setPlayerStatus("Streamen svarer ikke");
+            showToast("Ingen svar fra streamen efter 20 sekunder. Kontrollér netværk eller streamadresse.");
+          }
+        }, 20000);
         avplay.prepareAsync(function () {
+          if (playerPrepareTimer) {
+            global.clearTimeout(playerPrepareTimer);
+            playerPrepareTimer = null;
+          }
           try {
             avplay.play();
             setPlayerStatus("Live");
           } catch (playError) {
-            setPlayerStatus("Kunne ikke starte streamen");
-            showToast("TV'et kunne ikke starte denne stream.");
+            var playDetail = playError && playError.message ? playError.message : String(playError || "ukendt fejl");
+            setPlayerStatus("Kunne ikke starte streamen: " + playDetail);
+            showToast("AVPlay kunne ikke starte: " + playDetail);
           }
-        }, function () {
-          setPlayerStatus("Streamen kunne ikke indlæses");
-          showToast("Streamen svarede ikke eller er ikke understøttet af TV'et.");
+        }, function (prepareError) {
+          if (playerPrepareTimer) {
+            global.clearTimeout(playerPrepareTimer);
+            playerPrepareTimer = null;
+          }
+          var prepareDetail = prepareError && prepareError.message ?
+            prepareError.message : String(prepareError || "ingen fejlkode fra AVPlay");
+          setPlayerStatus("Streamen kunne ikke indlæses: " + prepareDetail);
+          showToast("AVPlay kunne ikke indlæse streamen: " + prepareDetail);
         });
       } catch (error) {
         setPlayerStatus("AVPlay-fejl");
@@ -755,6 +806,10 @@
   function closePlayer() {
     if (!state.playerOpen) return;
     state.playerOpen = false;
+    if (playerPrepareTimer) {
+      global.clearTimeout(playerPrepareTimer);
+      playerPrepareTimer = null;
+    }
     suppressAutoUntil = new Date().getTime() + 1200;
     try {
       if (avplay) {
@@ -816,6 +871,22 @@
     el.searchInput.focus();
   }
 
+  function finishSearch() {
+    state.searchOpen = false;
+    el.searchInput.readOnly = true;
+    el.searchInput.classList.add("hidden");
+    el.searchFocus.classList.remove("hidden");
+    el.searchWrap.classList.remove("editing");
+    el.searchWrap.classList.remove("focused");
+    var query = (el.searchInput.value || "").replace(/^\\s+|\\s+$/g, "");
+    var placeholder = el.searchFocus.querySelector(".search-placeholder");
+    if (placeholder) placeholder.textContent = query ? "Søgning: " + query : "Søg efter kanaler…";
+    renderGuide();
+    var firstResult = el.sections.querySelector(".channel-row");
+    if (firstResult) focusWithScroll(firstResult, el.channelScroll);
+    else el.searchFocus.focus();
+  }
+
   function closeSearch() {
     state.searchOpen = false;
     el.searchInput.value = "";
@@ -824,8 +895,10 @@
     el.searchFocus.classList.remove("hidden");
     el.searchWrap.classList.remove("editing");
     el.searchWrap.classList.remove("focused");
+    var placeholder = el.searchFocus.querySelector(".search-placeholder");
+    if (placeholder) placeholder.textContent = "Søg efter kanaler…";
     renderGuide();
-    el.searchFocus.focus();
+    focusWithScroll(el.searchFocus, el.channelScroll);
   }
 
   function registerRemoteKeys() {
@@ -1024,9 +1097,9 @@
       return;
     }
 
-    if (active === el.searchInput && key === "Enter") {
+    if (active === el.searchInput && (key === "Enter" || code === 13)) {
       event.preventDefault();
-      el.searchInput.blur();
+      finishSearch();
       return;
     }
 
@@ -1191,6 +1264,9 @@
 
     el.searchFocus.addEventListener("click", openSearch);
     el.searchInput.addEventListener("input", renderGuide);
+    el.searchInput.addEventListener("change", function () {
+      if (state.searchOpen) finishSearch();
+    });
     el.searchInput.addEventListener("keydown", function (event) {
       if (event.key === "Escape") {
         event.preventDefault();
