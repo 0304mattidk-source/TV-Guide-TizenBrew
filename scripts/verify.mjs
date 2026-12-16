@@ -78,7 +78,7 @@ if (!appJs.includes('function finishSearch()') || !appJs.includes('finishSearch(
 if (!appJs.includes('function loadLogosAround(row)')) {
   throw new Error("Channel logos must load lazily to reduce startup network load.");
 }
-if (!appJs.includes('onerrormsg: function (message)')) {
+if (!appJs.includes('onerrormsg: function (eventId, errorMessage)')) {
   throw new Error("AVPlay stream error diagnostics are missing.");
 }
 const bodyRuleStart = css.indexOf("\nbody {");
@@ -90,8 +90,12 @@ if (!bodyRule.includes("width:100%") || !bodyRule.includes("height:100%") || bod
 if (!html.includes('<svg class="search-icon"')) {
   throw new Error("The visible search icon is missing.");
 }
-if (!appJs.includes('"USER_AGENT"')) {
-  throw new Error("The AVPlay compatibility User-Agent is missing.");
+if (!appJs.includes('function describeAvPlayError(error)') ||
+    !appJs.includes('onerrormsg: function (eventId, errorMessage)')) {
+  throw new Error("Detailed AVPlay error reporting is missing.");
+}
+if (!appJs.includes('applyQuality(avplay, channel.stream)')) {
+  throw new Error("Adaptive quality must be applied only with the stream URL.");
 }
 
 const epg = JSON.parse(fs.readFileSync(path.join(root, "data/epg.json"), "utf8"));

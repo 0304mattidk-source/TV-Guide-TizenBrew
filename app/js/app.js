@@ -681,16 +681,24 @@
     return "STARTBITRATE=HIGHEST";
   }
 
-  function applyQuality(player) {
+  function describeAvPlayError(error) {
+    if (error === null || typeof error === "undefined") return "Ukendt AVPlay-fejl";
+    if (typeof error === "string") return error;
+    var parts = [];
+    if (error.name) parts.push(String(error.name));
+    if (error.message) parts.push(String(error.message));
+    if (typeof error.code !== "undefined") parts.push("kode " + String(error.code));
+    if (!parts.length) {
+      try { parts.push(JSON.stringify(error)); } catch (ignore) {}
+    }
+    return parts.join(" · ") || String(error);
+  }
+
+  function applyQuality(player, streamUrl) {
     if (!player || typeof player.setStreamingProperty !== "function") return;
-    // Some live endpoints reject AVPlay's default user agent. Set a normal
-    // Samsung Smart TV browser identity before preparing the stream.
-    try {
-      player.setStreamingProperty(
-        "USER_AGENT",
-        "Mozilla/5.0 (SMART-TV; LINUX; Tizen 4.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/2.1 TV Safari/537.36"
-      );
-    } catch (userAgentError) {}
+    // ADAPTIVE_INFO is intended for adaptive HLS/DASH streams, not ordinary
+    // progressive HTTP media. Avoid sending it to unrelated stream formats.
+    if (!/\\.(?:m3u8|mpd)(?:$|[?#])/i.test(streamUrl || "")) return;
     try {
       player.setStreamingProperty("ADAPTIVE_INFO", bitrateSetting(state.quality));
     } catch (error) {}
@@ -729,29 +737,29 @@
           }
         } catch (ignore) {}
         avplay.open(channel.stream);
-        applyQuality(avplay);
+        applyQuality(avplay, channel.stream);
         if (typeof avplay.setListener === "function") {
           avplay.setListener({
             onbufferingstart: function () { setPlayerStatus("Indlæser…"); },
             onbufferingcomplete: function () { setPlayerStatus("Live"); },
             oncurrentplaytime: function () {},
             onstreamcompleted: function () { closePlayer(); },
-            onerror: function (errorType, errorData) {
+            onerror: function (eventId) {
               if (playerPrepareTimer) {
                 global.clearTimeout(playerPrepareTimer);
                 playerPrepareTimer = null;
               }
-              var detail = errorType ? String(errorType) : "ukendt AVPlay-fejl";
-              if (errorData) detail += " · " + String(errorData);
+              var detail = eventId ? String(eventId) : "ukendt AVPlay-fejl";
               setPlayerStatus("Afspilningsfejl: " + detail);
               showToast("AVPlay: " + detail);
             },
-            onerrormsg: function (message) {
+            onerrormsg: function (eventId, errorMessage) {
               if (playerPrepareTimer) {
                 global.clearTimeout(playerPrepareTimer);
                 playerPrepareTimer = null;
               }
-              var detail = message ? String(message) : "ukendt streamfejl";
+              var detail = eventId ? String(eventId) : "streamfejl";
+              if (errorMessage) detail += " · " + String(errorMessage);
               setPlayerStatus("Streamfejl: " + detail);
               showToast("Streamfejl: " + detail);
             }
@@ -795,14 +803,14 @@
             global.clearTimeout(playerPrepareTimer);
             playerPrepareTimer = null;
           }
-          var prepareDetail = prepareError && prepareError.message ?
-            prepareError.message : String(prepareError || "ingen fejlkode fra AVPlay");
+          var prepareDetail = describeAvPlayError(prepareError);
           setPlayerStatus("Streamen kunne ikke indlæses: " + prepareDetail);
           showToast("AVPlay kunne ikke indlæse streamen: " + prepareDetail);
         });
       } catch (error) {
-        setPlayerStatus("AVPlay-fejl");
-        showToast("Samsung AVPlay kunne ikke åbne denne stream.");
+        var openDetail = describeAvPlayError(error);
+        setPlayerStatus("AVPlay-fejl: " + openDetail);
+        showToast("Samsung AVPlay: " + openDetail);
       }
       return;
     }
