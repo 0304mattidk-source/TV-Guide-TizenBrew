@@ -29,6 +29,7 @@ const requiredFiles = [
   "app/styles.css",
   "app/js/app.js",
   "app/js/epg.js",
+  "app/sounds/ui-click.wav",
   "data/epg.json",
   "icon.png",
   "icon.png.base64",
@@ -46,6 +47,13 @@ if (!html.includes("$WEBAPIS/webapis/webapis.js")) {
 }
 if (!html.includes('type="application/avplayer"')) {
   throw new Error("The Samsung AVPlay object element is missing.");
+}
+if (!html.includes('id="uiSound"') || !html.includes('sounds/ui-click.wav')) {
+  throw new Error("The local UI sound player is missing.");
+}
+const wav = fs.readFileSync(path.join(root, "app/sounds/ui-click.wav"));
+if (wav.length < 1000 || wav.toString("ascii", 0, 4) !== "RIFF" || wav.toString("ascii", 8, 12) !== "WAVE") {
+  throw new Error("The interface sound is not a valid WAV file.");
 }
 
 const appJs = fs.readFileSync(path.join(root, "app/js/app.js"), "utf8");
@@ -68,6 +76,7 @@ if (!channelCount || !programCount) {
 
 console.log("Tizen Web App manifest: OK (Tizen 4.0)");
 console.log("Samsung webapis.js + AVPlay object: OK");
+console.log("Local interface sound: OK (" + wav.length + " bytes)");
 console.log("PNG app icon: OK");
 console.log("App entry and assets: OK");
 console.log("EPG data: " + channelCount + " channels, " + programCount + " programmes");
