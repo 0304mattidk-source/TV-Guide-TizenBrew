@@ -75,7 +75,7 @@ button { border:0; cursor:pointer; }
 .time-tick:before { content:""; position:absolute; bottom:-1px; left:0; width:1px; height:6px; background:rgba(255,255,255,.12); }
 .time-tick.now-label { color:#e4a0a4; }
 .time-tick:last-child { text-align:right; padding-right:2px; }
-.guide-scroll { flex:1; min-height:0; overflow:auto; padding:7px 7px 14px; scrollbar-width:none; scroll-behavior:smooth; }
+.guide-scroll { flex:1; min-height:0; overflow:auto; padding:7px 7px 14px; scrollbar-width:none; scroll-behavior:auto; }
 .group-heading { display:flex; align-items:center; height:34px; padding:5px 8px 4px; color:#9eabbc; font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.16em; }
 .group-heading:after { content:""; height:1px; flex:1; background:linear-gradient(90deg,rgba(255,255,255,.12),rgba(255,255,255,0)); margin-left:12px; }
 .group-heading-label { white-space:nowrap; }
@@ -187,3 +187,21 @@ button { border:0; cursor:pointer; }
 .group-heading > * + * { margin-left:12px; }
 .settings-option-row > .settings-dropdown-wrap { margin-left:10px; }
 .settings-overlay { -webkit-backdrop-filter:none; backdrop-filter:none; }
+
+
+/* Tizen 4: keep focus on the rounded search container, never the inner button. */
+.guide-scroll, .category-list { scroll-behavior:auto !important; }
+.guide-search-wrap { border-radius:19px; }
+.guide-search-wrap.focused {
+  outline:2px solid rgba(212,226,250,.58);
+  outline-offset:3px;
+  border-radius:19px;
+  border-color:rgba(177,197,228,.25);
+}
+.search-focus:focus, .search-focus:focus-visible,
+.channel-search:focus, .channel-search:focus-visible {
+  outline:0 !important;
+  box-shadow:none !important;
+}
+.channel-search { height:100%; }
+#uiSound { display:none; }
