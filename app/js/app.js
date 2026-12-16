@@ -829,7 +829,6 @@
     if (!QUALITY_LABELS[value]) return;
     state.quality = value;
     el.qualitySelect.value = value;
-    el.quickQualitySelect.value = value;
     el.qualityDropdownValue.textContent = QUALITY_LABELS[value];
     var options = el.qualityDropdownMenu.querySelectorAll(".dropdown-option");
     for (var i = 0; i < options.length; i++) {
@@ -880,8 +879,9 @@
       menu.classList.add("open");
       trigger.setAttribute("aria-expanded", "true");
       activeDropdown = { trigger: trigger, menu: menu };
-      var first = menu.querySelector(".dropdown-option");
-      if (first) first.focus();
+      var initial = menu.querySelector(".dropdown-option.selected-option") ||
+        menu.querySelector(".dropdown-option");
+      if (initial) initial.focus();
     });
 
     var options = menu.querySelectorAll(".dropdown-option");
@@ -895,6 +895,44 @@
         trigger.focus();
       });
     }
+  }
+
+  // Explicit directional focus is needed because Tizen 4 does not provide
+  // consistent browser-style tab navigation for TV remote arrow keys.
+  function moveSettingsFocus(active, direction) {
+    var selector = ".settings-close, .dropdown-trigger, .sound-toggle, .sound-test-button, #epgRefresh";
+    if (activeDropdown) {
+      selector += ", .dropdown-option";
+    }
+    var candidates = el.settingsOverlay.querySelectorAll(selector);
+    var visible = [];
+    for (var i = 0; i < candidates.length; i++) {
+      var rect = candidates[i].getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && !candidates[i].disabled) {
+        visible.push(candidates[i]);
+      }
+    }
+
+    var index = -1;
+    for (var j = 0; j < visible.length; j++) {
+      if (visible[j] === active) {
+        index = j;
+        break;
+      }
+    }
+
+    if (index === -1) {
+      if (visible.length) {
+        visible[direction > 0 ? 0 : visible.length - 1].focus();
+        return true;
+      }
+      return false;
+    }
+
+    var next = index + direction;
+    if (next < 0 || next >= visible.length) return true;
+    visible[next].focus();
+    return true;
   }
 
   function handleKey(event) {
@@ -951,17 +989,20 @@
     }
 
     if (!el.settingsOverlay.classList.contains("hidden")) {
-      if (activeDropdown && (key === "ArrowDown" || key === "ArrowUp")) {
-        var options = activeDropdown.menu.querySelectorAll(".dropdown-option");
-        var index = -1;
-        for (var i = 0; i < options.length; i++) {
-          if (options[i] === active) index = i;
-        }
-        var next = index + (key === "ArrowDown" ? 1 : -1);
-        if (next >= 0 && next < options.length) {
-          event.preventDefault();
-          options[next].focus();
-        }
+      if (isEnter && active && active.tagName === "BUTTON") {
+        event.preventDefault();
+        active.click();
+        return;
+      }
+      if (key === "ArrowDown" || key === "ArrowUp") {
+        event.preventDefault();
+        moveSettingsFocus(active, key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+      if (activeDropdown && (key === "ArrowLeft" || key === "ArrowRight")) {
+        event.preventDefault();
+        closeDropdown();
+        return;
       }
       return;
     }
@@ -1053,7 +1094,6 @@
     el.settingsOverlay = byId("settingsOverlay");
     el.settingsClose = byId("settingsClose");
     el.qualitySelect = byId("qualitySelect");
-    el.quickQualitySelect = byId("quickQualitySelect");
     el.qualityDropdownTrigger = byId("qualityDropdownTrigger");
     el.qualityDropdownMenu = byId("qualityDropdownMenu");
     el.qualityDropdownValue = byId("qualityDropdownValue");
@@ -1126,9 +1166,6 @@
       setPlayback(value, true);
     });
 
-    el.quickQualitySelect.addEventListener("change", function () {
-      setQuality(el.quickQualitySelect.value, true);
-    });
     el.soundToggle.addEventListener("click", function () {
       setSoundEnabled(!state.sounds);
     });
