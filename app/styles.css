@@ -41,7 +41,7 @@ button { border:0; cursor:pointer; }
 .quality-label { font-size:9px; color:#7f8b9b; letter-spacing:.13em; text-transform:uppercase; white-space:nowrap; margin-right:9px; }
 .quality-select { max-width:140px; color:#e4eaf3; background:transparent; border:0; outline:0; font:inherit; font-size:12px; cursor:pointer; }
 .quality-select option { color:#17202d; background:#edf1f7; }
-.quality-select:focus-visible { outline:2px solid rgba(212,226,250,.55); outline-offset:3px; border-radius:5px; }
+.quality-select:focus-visible { outline:0; box-shadow:0 0 0 3px var(--focus); border-radius:5px; }
 .clock { text-align:right; min-width:112px; }
 .clock-time { font-size:25px; font-weight:550; letter-spacing:-.035em; font-variant-numeric:tabular-nums; }
 .clock-date { font-size:11px; color:var(--muted); margin-top:3px; white-space:nowrap; }
@@ -112,7 +112,7 @@ button { border:0; cursor:pointer; }
 .now-line:before { content:""; position:absolute; top:0; left:-3px; width:8px; height:8px; border-radius:50%; background:#df858b; box-shadow:0 0 0 3px rgba(223,133,139,.13); }
 .no-epg { min-width:0; flex:1; display:flex; align-items:center; padding:0 14px; color:#8591a2; font-size:11px; background:rgba(92,112,144,.09); border-radius:12px; }
 .guide-search-wrap { display:flex; align-items:center; height:58px; margin:0 0 12px; padding:0 18px; border-radius:19px; background:linear-gradient(110deg,rgba(255,255,255,.075),rgba(255,255,255,.04)); border:1px solid rgba(255,255,255,.07); box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 8px 20px rgba(0,0,0,.1); }
-.guide-search-wrap:focus-within { outline:2px solid rgba(212,226,250,.55); outline-offset:3px; border-color:rgba(177,197,228,.22); background:linear-gradient(110deg,rgba(208,222,247,.16),rgba(145,164,197,.075)); }
+.guide-search-wrap:focus-within { outline:0; box-shadow:0 0 0 3px var(--focus); border-color:rgba(177,197,228,.22); background:linear-gradient(110deg,rgba(208,222,247,.16),rgba(145,164,197,.075)); }
 .guide-search-wrap.editing { border-color:rgba(177,197,228,.32); box-shadow:0 0 0 3px rgba(177,197,228,.08),inset 0 1px 0 rgba(255,255,255,.07); }
 .search-focus { width:100%; height:100%; display:flex; align-items:center; text-align:left; background:transparent; padding:0; }
 .search-glyph { width:22px; height:22px; flex:0 0 22px; display:flex; align-items:center; justify-content:center; color:#8d9aad; margin-right:12px; }
@@ -217,13 +217,12 @@ button { border:0; cursor:pointer; }
 .guide-scroll, .category-list { scroll-behavior:auto !important; }
 .guide-search-wrap { border-radius:19px; }
 .guide-search-wrap.focused {
-  outline:2px solid rgba(212,226,250,.58);
-  outline-offset:3px;
+  outline:0;
+  box-shadow:0 0 0 3px var(--focus);
   border-radius:19px;
   border-color:rgba(177,197,228,.25);
 }
-.search-focus:focus, .search-focus:focus-visible,
-.channel-search:focus, .channel-search:focus-visible {
+.search-focus:focus, .channel-search:focus {
   outline:0 !important;
   box-shadow:none !important;
 }
@@ -233,3 +232,8 @@ button { border:0; cursor:pointer; }
 /* Older Tizen WebKit paints rectangular native focus rings unless every TV control supplies its own rounded ring. */
 button:focus { outline:0; }
 .channel-row { transition:none; }
+
+button, input { -webkit-tap-highlight-color:transparent; }
+.sound-toggle:focus { box-shadow:0 0 0 3px var(--focus); }
+.dropdown-option:focus { box-shadow:inset 0 0 0 2px var(--focus); }
+.player-overlay.bar-hidden .player-screen { visibility:hidden; }

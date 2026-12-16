@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const source = fs.readFileSync(new URL("../app/js/app.js", import.meta.url), "utf8");
+let listener, timer, plays = 0, closes = 0;
+const calls = [];
+const player = {
+  getState: () => "IDLE", close() { closes++; }, open() {}, setDisplayRect() {},
+  setListener(value) { listener = value; },
+  prepareAsync(ok, fail) { calls.push({ ok, fail, listener }); },
+  play() { plays++; }
+};
+let hideBar;
+const classes = new Set();
+const window = {
+  webapis: { avplay: player },
+  setTimeout(fn, delay) {
+    if (delay === 10000) { hideBar = fn; return 2; }
+    assert.equal(delay, 20000);
+    timer = fn;
+    return 1;
+  },
+  clearTimeout(id) { if (id === 1) timer = null; if (id === 2) hideBar = null; }
+};
+vm.runInNewContext(source.replace('  if (document.readyState', `
+  state.sounds = false;
+  updateClock = function () {};
+  global.test = { handleKey, state, soundTick, setAudio(ctx, buffer) { clickContext = ctx; clickBuffer = buffer; }, openPlayer: openPlayer, closePlayer: closePlayer, el: el };
+  if (document.readyState`), {
+  window, document: { readyState: "loading", addEventListener() {}, documentElement: {} }
+});
+const { openPlayer, closePlayer, el } = window.test;
+Object.assign(el, {
+  playerTitle: {}, playerLogo: {}, playerStatus: {},
+  playerOverlay: { classList: { add(name) { classes.add(name); }, remove(name) { classes.delete(name); } }, setAttribute() {} },
+  sections: { querySelectorAll: () => [] }
+});
+const open = name => openPlayer({ name, stream: "https://example.org/live.m3u8" });
+open("A");
+open("B");
+const pending = timer;
+calls[0].fail(0);
+calls[0].ok();
+calls[0].listener.onstreamcompleted();
+assert.equal(timer, pending);
+assert.equal(plays, 0);
+listener.onevent("PLAYER_MSG_HTTP_ERROR_CODE", 403);
+listener.onerrormsg("NETWORK", '{"detail_info":"denied"}');
+listener.onerror(0);
+calls[1].fail(0);
+listener.onbufferingcomplete();
+assert.match(el.playerStatus.textContent, /403.*denied.*onerror: AVPlay-kode 0.*prepareAsync: AVPlay-kode 0/);
+assert.equal(timer, null);
+open("C");
+const before = closes;
+timer();
+assert.equal(closes, before + 1);
+calls[2].ok();
+assert.equal(plays, 0);
+open("D");
+closePlayer();
+assert.equal(hideBar, null);
+calls[3].ok();
+assert.equal(plays, 0);
+open("E");
+calls[4].ok();
+assert.equal(plays, 1);
+assert.ok(!classes.has("bar-hidden"));
+hideBar();
+assert.ok(classes.has("bar-hidden"));
+assert.ok(!classes.has("hidden"));
+window.test.handleKey({ key: "ArrowUp", preventDefault() {} });
+assert.ok(!classes.has("bar-hidden"));
+assert.equal(plays, 1);
+assert.equal(el.playerStatus.textContent, "Live");
+assert.equal(timer, null);
+player.prepareAsync = () => { throw Error("sync failure"); };
+open("F");
+assert.ok(!classes.has("bar-hidden"));
+assert.equal(timer, null);
+assert.match(el.playerStatus.textContent, /sync failure/);
+console.log("AVPlay session tests passed");
+
+const sample = {};
+const played = [];
+window.test.setAudio({
+  state: "running",
+  createBufferSource() {
+    return { connect() {}, start() { played.push(this.buffer); } };
+  }
+}, sample);
+window.test.state.sounds = true;
+for (let key = 0; key < 12; key++) {
+  window.test.soundTick();
+  window.test.soundTick();
+  await Promise.resolve();
+}
+window.test.state.sounds = false;
+window.test.soundTick();
+assert.equal(played.length, 12);
+assert.ok(played.every(sound => sound === sample));
+console.log("Repeated click and mute tests passed");
