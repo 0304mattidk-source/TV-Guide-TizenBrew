@@ -57,6 +57,7 @@ if (wav.length < 1000 || wav.toString("ascii", 0, 4) !== "RIFF" || wav.toString(
 }
 
 const appJs = fs.readFileSync(path.join(root, "app/js/app.js"), "utf8");
+const css = fs.readFileSync(path.join(root, "app/styles.css"), "utf8");
 if (!appJs.includes("webapis.avplay") || !appJs.includes("prepareAsync")) {
   throw new Error("The app does not contain the AVPlay playback implementation.");
 }
