@@ -4,6 +4,6 @@
   "private": true,
   "description": "Dansk programguide og live-TV-app til Samsung Tizen 4.0",
   "scripts": {
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs && node scripts/test-player.mjs"
   }
 }

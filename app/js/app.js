@@ -44,7 +44,7 @@
   var lastTimelineMinute = -1;
   var playerPrepareTimer = null;
   var categoryScrollUpdateTimer = null;
-  var lastAvPlayDiagnostic = "";
+  var playbackSession = 0;
 
   function byId(id) { return document.getElementById(id); }
 
@@ -729,9 +729,7 @@
   function describeAvPlayError(error) {
     if (error === null || typeof error === "undefined") return "Ukendt AVPlay-fejl";
     if (typeof error === "number") {
-      return error === 0 ?
-        "UnknownError (kode 0; AVPlay returnerede ingen detaljer)" :
-        "AVPlay-fejlkode " + String(error);
+      return "AVPlay-kode " + String(error);
     }
     if (typeof error === "string") return error;
     var parts = [];
@@ -745,18 +743,18 @@
   }
 
   function formatAvPlayDiagnostic(eventId, errorMessage) {
-    var detail = eventId ? String(eventId) : "AVPlay streamfejl";
-    if (!errorMessage) return detail;
-    var message = String(errorMessage);
+    var detail = eventId != null ? String(eventId) : "AVPlay streamfejl";
+    if (errorMessage == null || errorMessage === "") return detail;
+    var message = describeAvPlayError(errorMessage);
     try {
       var parsed = JSON.parse(message);
-      if (parsed.error_code) detail = String(parsed.error_code);
+      if (parsed.error_code != null) detail = String(parsed.error_code);
       if (parsed.detail_info) detail += " · " + String(parsed.detail_info);
       if (parsed.connect_error) detail += " · forbindelse: " + JSON.stringify(parsed.connect_error);
       if (parsed.http_status || parsed.status_code) {
         detail += " · HTTP " + String(parsed.http_status || parsed.status_code);
       }
-      if (!parsed.error_code && !parsed.detail_info && !parsed.connect_error) {
+      if (parsed.error_code == null && !parsed.detail_info && !parsed.connect_error && !parsed.http_status && !parsed.status_code) {
         detail += " · " + message;
       }
     } catch (ignore) {
@@ -779,15 +777,41 @@
     el.playerStatus.textContent = message;
   }
 
+  function clearPrepareTimer() {
+    if (playerPrepareTimer !== null) global.clearTimeout(playerPrepareTimer);
+    playerPrepareTimer = null;
+  }
+
+  function releasePlayer() {
+    if (!avplay) return;
+    try {
+      var current = avplay.getState();
+      if (current === "NONE") return;
+      if (current === "PLAYING" || current === "PAUSED") avplay.stop();
+    } catch (error) { console.warn("[AVPlay] stop", describeAvPlayError(error)); }
+    try { avplay.close(); }
+    catch (error) { console.warn("[AVPlay] close", describeAvPlayError(error)); }
+  }
+
   function openPlayer(channel) {
-    if (autoPlayTimer) {
-      global.clearTimeout(autoPlayTimer);
-      autoPlayTimer = null;
+    var session = ++playbackSession;
+    var failed = false;
+    var details = [];
+    function active() { return state.playerOpen && session === playbackSession; }
+    function report(source, detail) {
+      if (!active()) return;
+      failed = true;
+      clearPrepareTimer();
+      var entry = source + ": " + detail.replace(/https?:\/\/[^\s"]+/gi, "[stream]");
+      console.error("[AVPlay]", session, channel.name, entry);
+      if (details.indexOf(entry) < 0 && details.length < 5) details.push(entry);
+      setPlayerStatus(details.join(" · "));
+      showToast(details.join(" · "));
     }
-    if (playerPrepareTimer) {
-      global.clearTimeout(playerPrepareTimer);
-      playerPrepareTimer = null;
-    }
+
+    global.clearTimeout(autoPlayTimer);
+    autoPlayTimer = null;
+    clearPrepareTimer();
     state.currentChannel = channel;
     state.playerOpen = true;
     el.playerTitle.textContent = channel.name;
@@ -800,46 +824,34 @@
     if (global.webapis && global.webapis.avplay) {
       avplay = global.webapis.avplay;
       try {
-        try {
-          var oldState = avplay.getState();
-          if (oldState && oldState !== "NONE") {
-            if (oldState === "PLAYING" || oldState === "PAUSED") avplay.stop();
-            avplay.close();
-          }
-        } catch (ignore) {}
+        releasePlayer();
+        console.log("[AVPlay]", session, channel.name, "open");
         avplay.open(channel.stream);
-        lastAvPlayDiagnostic = "";
         if (typeof avplay.setListener === "function") {
           // Samsung recommends registering playback listeners while the
           // player is in IDLE, before prepareAsync starts.
           avplay.setListener({
-            onbufferingstart: function () { setPlayerStatus("Indlæser…"); },
-            onbufferingcomplete: function () { setPlayerStatus("Live"); },
+            onbufferingstart: function () {
+              if (active() && !failed) setPlayerStatus("Indlæser…");
+            },
+            onbufferingcomplete: function () {
+              if (active() && !failed && playerPrepareTimer === null) setPlayerStatus("Live");
+            },
             oncurrentplaytime: function () {},
-            onstreamcompleted: function () { closePlayer(); },
+            onstreamcompleted: function () { if (active() && !failed) closePlayer(); },
             onerror: function (eventId) {
-              if (playerPrepareTimer) {
-                global.clearTimeout(playerPrepareTimer);
-                playerPrepareTimer = null;
-              }
-              lastAvPlayDiagnostic = formatAvPlayDiagnostic(eventId, "");
-              setPlayerStatus("Afspilningsfejl: " + lastAvPlayDiagnostic);
-              showToast("AVPlay: " + lastAvPlayDiagnostic);
+              report("onerror", describeAvPlayError(eventId));
             },
             onerrormsg: function (eventId, errorMessage) {
-              if (playerPrepareTimer) {
-                global.clearTimeout(playerPrepareTimer);
-                playerPrepareTimer = null;
-              }
-              lastAvPlayDiagnostic = formatAvPlayDiagnostic(eventId, errorMessage);
-              setPlayerStatus("Streamfejl: " + lastAvPlayDiagnostic);
-              showToast("Streamfejl: " + lastAvPlayDiagnostic);
+              report("onerrormsg", formatAvPlayDiagnostic(eventId, errorMessage));
             },
             onevent: function (eventId, eventData) {
-              if (String(eventId) === "PLAYER_MSG_HTTP_ERROR_CODE") {
-                lastAvPlayDiagnostic = formatAvPlayDiagnostic("HTTP-fejl", eventData);
-                setPlayerStatus("HTTP-fejl: " + lastAvPlayDiagnostic);
-              }
+              if (!active() || String(eventId) !== "PLAYER_MSG_HTTP_ERROR_CODE") return;
+              var http = "HTTP: " + describeAvPlayError(eventData).replace(/https?:\/\/[^\s"]+/gi, "[stream]");
+              console.warn("[AVPlay]", session, http);
+              if (details.indexOf(http) < 0) details.unshift(http);
+              details = details.slice(0, 5);
+              setPlayerStatus(details.join(" · "));
             }
           });
         }
@@ -856,41 +868,27 @@
         if (typeof avplay.setDisplayMethod === "function") {
           avplay.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
         }
-        var preparingPlayer = avplay;
         playerPrepareTimer = global.setTimeout(function () {
-          playerPrepareTimer = null;
-          if (state.playerOpen && avplay === preparingPlayer) {
-            setPlayerStatus("Streamen svarer ikke");
-            showToast("Ingen svar fra streamen efter 20 sekunder. Kontrollér netværk eller streamadresse.");
-          }
+          if (!active()) return;
+          report("prepareAsync", "Intet svar efter 20 sekunder");
+          ++playbackSession;
+          releasePlayer();
         }, 20000);
+        console.log("[AVPlay]", session, "prepareAsync");
         avplay.prepareAsync(function () {
-          if (playerPrepareTimer) {
-            global.clearTimeout(playerPrepareTimer);
-            playerPrepareTimer = null;
-          }
+          if (!active() || failed) return;
+          clearPrepareTimer();
           try {
             avplay.play();
-            setPlayerStatus("Live");
-          } catch (playError) {
-            var playDetail = playError && playError.message ? playError.message : String(playError || "ukendt fejl");
-            setPlayerStatus("Kunne ikke starte streamen: " + playDetail);
-            showToast("AVPlay kunne ikke starte: " + playDetail);
+            if (active() && !failed) setPlayerStatus("Live");
+          } catch (error) {
+            report("play", describeAvPlayError(error));
           }
-        }, function (prepareError) {
-          if (playerPrepareTimer) {
-            global.clearTimeout(playerPrepareTimer);
-            playerPrepareTimer = null;
-          }
-          var prepareDetail = describeAvPlayError(prepareError);
-          if (lastAvPlayDiagnostic) prepareDetail += " · " + lastAvPlayDiagnostic;
-          setPlayerStatus("Streamen kunne ikke indlæses: " + prepareDetail);
-          showToast("AVPlay kunne ikke indlæse streamen: " + prepareDetail);
+        }, function (error) {
+          report("prepareAsync", describeAvPlayError(error));
         });
       } catch (error) {
-        var openDetail = describeAvPlayError(error);
-        setPlayerStatus("AVPlay-fejl: " + openDetail);
-        showToast("Samsung AVPlay: " + openDetail);
+        report("AVPlay", describeAvPlayError(error));
       }
       return;
     }
@@ -902,18 +900,10 @@
   function closePlayer() {
     if (!state.playerOpen) return;
     state.playerOpen = false;
-    if (playerPrepareTimer) {
-      global.clearTimeout(playerPrepareTimer);
-      playerPrepareTimer = null;
-    }
+    ++playbackSession;
+    clearPrepareTimer();
     suppressAutoUntil = new Date().getTime() + 1200;
-    try {
-      if (avplay) {
-        var playerState = avplay.getState();
-        if (playerState === "PLAYING" || playerState === "PAUSED") avplay.stop();
-        avplay.close();
-      }
-    } catch (error) {}
+    releasePlayer();
     avplay = null;
     el.playerOverlay.classList.add("hidden");
     el.playerOverlay.setAttribute("aria-hidden", "true");
@@ -950,7 +940,7 @@
     if (autoPlayTimer) global.clearTimeout(autoPlayTimer);
     autoPlayTimer = global.setTimeout(function () {
       autoPlayTimer = null;
-      if (state.playback === "auto" && document.activeElement &&
+      if (!state.playerOpen && state.playback === "auto" && document.activeElement &&
           document.activeElement.getAttribute("data-channel-name") === channel.name) {
         openPlayer(channel);
       }
