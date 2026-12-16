@@ -40,6 +40,7 @@
   var autoPlayTimer = null;
   var suppressAutoUntil = 0;
   var activeDropdown = null;
+  var lastTimelineMinute = -1;
 
   function byId(id) { return document.getElementById(id); }
 
@@ -265,6 +266,7 @@
     button.className = "channel-row";
     button.setAttribute("data-channel-name", channel.name);
     button.setAttribute("aria-label", "Afspil " + channel.name);
+    button._tvChannel = channel;
 
     var logo = document.createElement("span");
     logo.className = "logo-tile " + channelLogoClass(channel);
@@ -904,11 +906,37 @@
     if (key === "MediaStop" || code === 413) closePlayer();
   }
 
+  function refreshProgramRows() {
+    var rows = el.sections.querySelectorAll(".channel-row");
+    for (var i = 0; i < rows.length; i++) {
+      var channel = rows[i]._tvChannel;
+      if (!channel) continue;
+      var track = rows[i].querySelector(".program-track");
+      if (track) {
+        track.innerHTML = "";
+        renderTimeline(track, channel);
+      }
+      var tag = rows[i].querySelector(".channel-tag");
+      if (tag) {
+        var current = state.epg && global.TVGuideEPG ?
+          global.TVGuideEPG.getNowNext(state.epg, channel.epgId) : null;
+        if (current && current.current) tag.textContent = "NU · " + current.current.title;
+        else if (current && current.next) tag.textContent = "NÆSTE · " + current.next.title;
+        else tag.textContent = channel.epgId ? "Programguide" : "Programinfo ikke tilgængelig";
+      }
+    }
+  }
+
   function updateClock() {
     var now = new Date();
     el.clockTime.textContent = formatTime(now);
     el.clockDate.textContent = formatDate(now);
     updateTimeHeader();
+    var minute = now.getHours() * 60 + now.getMinutes();
+    if (minute !== lastTimelineMinute) {
+      lastTimelineMinute = minute;
+      refreshProgramRows();
+    }
   }
 
   function init() {
