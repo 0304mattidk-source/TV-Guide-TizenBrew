@@ -878,7 +878,7 @@
     el.searchFocus.classList.remove("hidden");
     el.searchWrap.classList.remove("editing");
     el.searchWrap.classList.remove("focused");
-    var query = (el.searchInput.value || "").replace(/^\\s+|\\s+$/g, "");
+    var query = (el.searchInput.value || "").replace(/^\s+|\s+$/g, "");
     var placeholder = el.searchFocus.querySelector(".search-placeholder");
     if (placeholder) placeholder.textContent = query ? "Søgning: " + query : "Søg efter kanaler…";
     renderGuide();
