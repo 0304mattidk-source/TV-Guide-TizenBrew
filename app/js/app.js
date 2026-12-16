@@ -517,7 +517,7 @@
     }
 
     setPlayerStatus("AVPlay er ikke tilgængelig");
-    showToast("Samsung AVPlay blev ikke indlæst. Kontrollér, at appen er installeret som en signeret Tizen WGT.");
+    showToast("Samsung AVPlay blev ikke indlæst. Kontrollér, at appen er installeret som en selvstændig Samsung Tizen-app.");
   }
 
   function closePlayer() {
