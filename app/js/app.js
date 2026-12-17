@@ -50,6 +50,9 @@
   var tickPending = false;
   var channelRows = [];
   var barTimer = null;
+  var subtitleTrack = null;
+  var subtitlesOn = false;
+  var playingStream = false;
   var lastTimelineMinute = -1;
   var playerPrepareTimer = null;
   var categoryScrollUpdateTimer = null;
@@ -832,12 +835,64 @@
     } catch (error) {}
   }
 
+  function drawSubtitleButton() {
+    var button = el.subtitleToggle;
+    if (subtitleTrack === null && document.activeElement === button) button.blur();
+    button.classList.toggle("hidden", subtitleTrack === null);
+    button.setAttribute("aria-pressed", String(subtitlesOn));
+    button.textContent = "Undertekster · " + (subtitlesOn ? "Til" : "Fra");
+    var action = document.activeElement === button ?
+      "← Afspilning   OK · Skift undertekster" :
+      (subtitleTrack === null ? "" : "→ Undertekster   ") + "OK · Afspil/pause";
+    el.playerHint.textContent = "BACK · Tilbage   " + action;
+  }
+
+  function resetSubtitles() {
+    playingStream = false;
+    subtitleTrack = null;
+    subtitlesOn = false;
+    drawSubtitleButton();
+  }
+
+  function findSubtitleTrack() {
+    if (!playingStream || subtitleTrack !== null || !avplay ||
+        !avplay.getTotalTrackInfo || !avplay.setSilentSubtitle) return;
+    try {
+      var tracks = avplay.getTotalTrackInfo() || [];
+      for (var i = 0; i < tracks.length; i++) {
+        if (tracks[i].type !== "TEXT") continue;
+        avplay.setSilentSubtitle(true);
+        subtitleTrack = tracks[i];
+        drawSubtitleButton();
+        return;
+      }
+    } catch (error) { console.warn("[AVPlay] Undertekster", describeAvPlayError(error)); }
+  }
+
+  function toggleSubtitles() {
+    if (!playingStream || subtitleTrack === null) return;
+    showPlayerBar();
+    try {
+      if (!subtitlesOn && avplay.setSelectTrack && typeof subtitleTrack.index === "number") {
+        avplay.setSelectTrack("TEXT", subtitleTrack.index);
+      }
+      // Samsung's silent mode hides native subtitles when true.
+      avplay.setSilentSubtitle(subtitlesOn);
+      subtitlesOn = !subtitlesOn;
+      drawSubtitleButton();
+    } catch (error) {
+      showToast("Kunne ikke skifte undertekster på denne kanal.");
+      console.warn("[AVPlay] Undertekster", describeAvPlayError(error));
+    }
+  }
+
   function showPlayerBar() {
     if (!state.playerOpen) return;
     global.clearTimeout(barTimer);
     el.playerOverlay.classList.remove("bar-hidden");
     barTimer = global.setTimeout(function () {
       barTimer = null;
+      if (document.activeElement === el.subtitleToggle) el.subtitleToggle.blur();
       el.playerOverlay.classList.add("bar-hidden");
     }, 10000);
   }
@@ -871,6 +926,7 @@
     function report(source, detail) {
       if (!active()) return;
       failed = true;
+      resetSubtitles();
       clearPrepareTimer();
       var entry = source + ": " + detail.replace(/https?:\/\/[^\s"]+/gi, "[stream]");
       console.error("[AVPlay]", session, channel.name, entry);
@@ -884,6 +940,7 @@
     clearPrepareTimer();
     state.currentChannel = channel;
     state.playerOpen = true;
+    resetSubtitles();
     el.playerTitle.textContent = channel.name;
     el.playerLogo.textContent = channel.name.substring(0, 3).toUpperCase();
     el.playerOverlay.classList.remove("hidden");
@@ -897,6 +954,9 @@
         releasePlayer();
         console.log("[AVPlay]", session, channel.name, "open");
         avplay.open(channel.stream);
+        if (avplay.setSilentSubtitle) {
+          try { avplay.setSilentSubtitle(true); } catch (ignore) { /* Retry after play. */ }
+        }
         if (typeof avplay.setListener === "function") {
           // Samsung recommends registering playback listeners while the
           // player is in IDLE, before prepareAsync starts.
@@ -905,7 +965,10 @@
               if (active() && !failed) setPlayerStatus("Indlæser…");
             },
             onbufferingcomplete: function () {
-              if (active() && !failed && playerPrepareTimer === null) setPlayerStatus("Live");
+              if (active() && !failed && playerPrepareTimer === null) {
+                findSubtitleTrack();
+                setPlayerStatus("Live");
+              }
             },
             oncurrentplaytime: function () {},
             onstreamcompleted: function () { if (active() && !failed) closePlayer(); },
@@ -950,7 +1013,11 @@
           clearPrepareTimer();
           try {
             avplay.play();
-            if (active() && !failed) setPlayerStatus("Live");
+            if (active() && !failed) {
+              playingStream = true;
+              findSubtitleTrack();
+              setPlayerStatus("Live");
+            }
           } catch (error) {
             report("play", describeAvPlayError(error));
           }
@@ -970,6 +1037,7 @@
   function closePlayer() {
     if (!state.playerOpen) return;
     state.playerOpen = false;
+    resetSubtitles();
     global.clearTimeout(barTimer);
     barTimer = null;
     updateClock();
@@ -1241,11 +1309,18 @@
 
     if (state.playerOpen) {
       showPlayerBar();
-      if (isEnter || key === "MediaPlayPause" || code === 10252 || key === " ") {
+      if (isEnter && active === el.subtitleToggle) {
+        event.preventDefault();
+        if (!event.repeat) toggleSubtitles();
+      } else if (isEnter || key === "MediaPlayPause" || code === 10252 || key === " ") {
         event.preventDefault();
         togglePlayback();
       } else if (key.indexOf("Arrow") === 0) {
         event.preventDefault();
+        findSubtitleTrack();
+        if (key === "ArrowRight" && subtitleTrack !== null) el.subtitleToggle.focus();
+        else if (active === el.subtitleToggle) el.subtitleToggle.blur();
+        drawSubtitleButton();
       } else if (key === "MediaStop" || code === 413) {
         event.preventDefault();
         closePlayer();
@@ -1389,6 +1464,14 @@
     el.epgStatus = byId("epgStatus");
     el.epgRefresh = byId("epgRefresh");
     el.playerOverlay = byId("playerOverlay");
+    el.playerHint = byId("playerHint");
+    el.subtitleToggle = byId("subtitleToggle");
+    el.subtitleToggle.addEventListener("click", toggleSubtitles);
+    el.subtitleToggle.addEventListener("focus", drawSubtitleButton);
+    el.subtitleToggle.addEventListener("blur", function () {
+      // Blur can run before activeElement has changed on older TVs.
+      Promise.resolve().then(drawSubtitleButton);
+    });
     el.playerTitle = byId("playerTitle");
     el.playerLogo = byId("playerLogo");
     el.playerStatus = byId("playerStatus");

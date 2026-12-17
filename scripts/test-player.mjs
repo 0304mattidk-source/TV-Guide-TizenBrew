@@ -24,6 +24,7 @@ const window = {
   clearTimeout(id) { if (id === 1) timer = null; if (id === 2) hideBar = null; }
 };
 const nodes = { app: { style: {} }, zoomMenu: { querySelectorAll: () => [] }, zoomValue: {} };
+const doc = { getElementById: id => nodes[id], readyState: "loading", addEventListener() {}, documentElement: {} };
 vm.runInNewContext(source.replace('  if (document.readyState', `
   state.sounds = false;
   updateClock = function () {};
@@ -31,10 +32,16 @@ vm.runInNewContext(source.replace('  if (document.readyState', `
     filters(status, hide) { channelStatus = status; hideGeo = hide; },
     handleKey, state, soundTick, setAudio(ctx, buffer) { clickContext = ctx; clickBuffer = buffer; }, openPlayer: openPlayer, closePlayer: closePlayer, el: el };
   if (document.readyState`), {
-  window, document: { getElementById: id => nodes[id], readyState: "loading", addEventListener() {}, documentElement: {} }
+  window, document: doc
 });
 const { openPlayer, closePlayer, el } = window.test;
 Object.assign(el, {
+  playerHint: {},
+  subtitleToggle: {
+    classList: { toggle(name, value) { el.subtitleToggle.hidden = value; } },
+    focus() { doc.activeElement = this; }, blur() { doc.activeElement = null; },
+    setAttribute(name, value) { this[name] = value; }
+  },
   playerTitle: {}, playerLogo: {}, playerStatus: {},
   playerOverlay: { classList: { add(name) { classes.add(name); }, remove(name) { classes.delete(name); } }, setAttribute() {} },
   sections: { querySelectorAll: () => [] }
@@ -78,6 +85,39 @@ assert.ok(!classes.has("bar-hidden"));
 assert.equal(plays, 1);
 assert.equal(el.playerStatus.textContent, "Live");
 assert.equal(timer, null);
+assert.equal(el.subtitleToggle.hidden, true);
+const silent = [];
+const selected = [];
+player.setSilentSubtitle = value => silent.push(value);
+player.setSelectTrack = (type, index) => selected.push([type, index]);
+player.getTotalTrackInfo = () => [{ type: "AUDIO", index: 1 }, { type: "TEXT", index: 7 }];
+const press = key => window.test.handleKey({ key, preventDefault() {} });
+press("ArrowRight");
+assert.equal(el.subtitleToggle.hidden, false);
+assert.equal(el.subtitleToggle["aria-pressed"], "false");
+press("Enter");
+assert.deepEqual(selected, [["TEXT", 7]]);
+assert.equal(silent.at(-1), false);
+assert.equal(el.subtitleToggle["aria-pressed"], "true");
+press("Enter");
+assert.equal(silent.at(-1), true);
+press("Enter");
+hideBar();
+assert.equal(doc.activeElement, null);
+assert.equal(el.subtitleToggle["aria-pressed"], "true");
+open("New channel");
+calls.at(-1).ok();
+assert.equal(silent.at(-1), true);
+assert.equal(el.subtitleToggle["aria-pressed"], "false");
+press("ArrowRight");
+press("ArrowLeft");
+assert.equal(doc.activeElement, null);
+player.getTotalTrackInfo = () => [];
+open("No subtitles");
+calls.at(-1).ok();
+assert.equal(el.subtitleToggle.hidden, true);
+assert.equal(el.playerStatus.textContent, "Live");
+console.log("Subtitle discovery, OK, auto-hide and channel reset passed");
 player.prepareAsync = () => { throw Error("sync failure"); };
 open("F");
 assert.ok(!classes.has("bar-hidden"));

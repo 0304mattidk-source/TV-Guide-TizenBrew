@@ -237,3 +237,7 @@ button, input { -webkit-tap-highlight-color:transparent; }
 .sound-toggle:focus { box-shadow:0 0 0 3px var(--focus); }
 .dropdown-option:focus { box-shadow:inset 0 0 0 2px var(--focus); }
 .player-overlay.bar-hidden .player-screen { visibility:hidden; }
+
+.subtitle-toggle { flex:0 0 auto; margin:0 22px; padding:13px 20px; border-radius:20px; background:rgba(22,28,40,.92); border:1px solid rgba(255,255,255,.32); font-size:17px; color:#fff; }
+.subtitle-toggle[aria-pressed="true"] { background:#35557b; }
+.subtitle-toggle:focus { box-shadow:0 0 0 3px #e1edff; }
