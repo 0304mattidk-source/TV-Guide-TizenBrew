@@ -4,6 +4,10 @@
   var CHANNEL_REPO = "https://raw.githubusercontent.com/0304mattidk-source/kanal-liste-iptv/main/";
   var CHANNEL_CACHE_KEY = "tv-guide-channels-cache-v2";
   var EPG_CACHE_KEY = "tv-guide-epg-cache-v1";
+  var GEO_KEY = "tv-guide-hide-geo";
+  var hideGeo = false;
+  var catalog = [];
+  var channelStatus = {};
   var QUALITY_KEY = "tv-guide-quality-v1";
   var SOUND_KEY = "tv-guide-sounds-v1";
   var PLAYBACK_KEY = "tv-guide-playback-v1";
@@ -135,6 +139,9 @@
     var lines = text.split(/\r?\n/);
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i].trim();
+      if (line.toLowerCase() === "#always" && channels.length) {
+        channels[channels.length - 1].always = true;
+      }
       if (!line || line.charAt(0) === "#") continue;
       var fields = line.split("|");
       if (fields.length < 2) continue;
@@ -156,15 +163,37 @@
     return channels;
   }
 
+  function isVisibleChannel(channel) {
+    var item = channelStatus[channel.stream];
+    if (channel.always || !item) return true;
+    if (item.state === "geo") return !hideGeo;
+    return !(item.state === "dead" && item.failures >= 3);
+  }
+
+  function applyChannelFilters() {
+    state.categories = [];
+    state.allChannels = [];
+    catalog.forEach(function (category) {
+      var channels = category.channels.filter(isVisibleChannel);
+      if (!channels.length) return;
+      state.categories.push({ id: category.id, name: category.name, channels: channels });
+      state.allChannels = state.allChannels.concat(channels);
+    });
+    if (!state.categories.some(function (c) { return c.id === state.selectedCategory; })) {
+      state.selectedCategory = null;
+    }
+    renderGuide();
+  }
+
   function loadChannels() {
     var cached = cacheRead(CHANNEL_CACHE_KEY);
     if (cached) {
       try {
         var saved = JSON.parse(cached);
         if (saved && saved.categories && saved.categories.length) {
-          state.categories = saved.categories;
-          state.allChannels = saved.allChannels || [];
-          renderGuide();
+          catalog = saved.categories;
+          channelStatus = saved.status || {};
+          applyChannelFilters();
         }
       } catch (error) {}
     }
@@ -172,7 +201,9 @@
     return fetchText(CHANNEL_REPO + "categories.json").then(function (raw) {
       var categories = JSON.parse(raw);
       if (!Array.isArray(categories) || !categories.length) throw new Error("Kategorilisten er tom.");
-      var jobs = [];
+      var jobs = [fetchText(CHANNEL_REPO + "status.json").then(function (body) {
+        return JSON.parse(body) || {};
+      }).catch(function () { return {}; })];
       categories.forEach(function (category) {
         jobs.push(fetchText(CHANNEL_REPO + category.path).then(function (text) {
           category.channels = parseChannelList(text, category);
@@ -180,21 +211,16 @@
         }));
       });
       return Promise.all(jobs);
-    }).then(function (categories) {
-      state.categories = categories;
-      state.allChannels = [];
-      categories.forEach(function (category) {
-        category.channels.forEach(function (channel) {
-          state.allChannels.push(channel);
-        });
-      });
+    }).then(function (results) {
+      channelStatus = results.shift();
+      catalog = results;
       cacheWrite(CHANNEL_CACHE_KEY, JSON.stringify({
         savedAt: Date.now(),
-        categories: categories,
-        allChannels: state.allChannels
+        categories: catalog,
+        status: channelStatus
       }));
-      renderGuide();
-      return categories;
+      applyChannelFilters();
+      return state.categories;
     }).catch(function () {
       if (state.categories.length) {
         showToast("Kanallisten kunne ikke opdateres. Viser gemte data.");
@@ -1411,6 +1437,21 @@
     });
     setupDropdown(el.playbackDropdownTrigger, el.playbackDropdownMenu, function (value) {
       setPlayback(value, true);
+    });
+
+    var geoToggle = byId("geoToggle");
+    function updateGeoToggle() {
+      geoToggle.setAttribute("aria-pressed", String(hideGeo));
+      byId("geoLabel").textContent = hideGeo ? "Til" : "Fra";
+    }
+    hideGeo = cacheRead(GEO_KEY) === "true";
+    updateGeoToggle();
+    geoToggle.addEventListener("click", function () {
+      hideGeo = !hideGeo;
+      cacheWrite(GEO_KEY, String(hideGeo));
+      updateGeoToggle();
+      applyChannelFilters();
+      soundTick();
     });
 
     el.soundToggle.addEventListener("click", function () {

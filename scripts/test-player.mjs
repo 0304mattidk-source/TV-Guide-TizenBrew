@@ -26,7 +26,9 @@ const window = {
 vm.runInNewContext(source.replace('  if (document.readyState', `
   state.sounds = false;
   updateClock = function () {};
-  global.test = { handleKey, state, soundTick, setAudio(ctx, buffer) { clickContext = ctx; clickBuffer = buffer; }, openPlayer: openPlayer, closePlayer: closePlayer, el: el };
+  global.test = { parseChannelList, isVisibleChannel,
+    filters(status, hide) { channelStatus = status; hideGeo = hide; },
+    handleKey, state, soundTick, setAudio(ctx, buffer) { clickContext = ctx; clickBuffer = buffer; }, openPlayer: openPlayer, closePlayer: closePlayer, el: el };
   if (document.readyState`), {
   window, document: { readyState: "loading", addEventListener() {}, documentElement: {} }
 });
@@ -101,3 +103,20 @@ window.test.soundTick();
 assert.equal(played.length, 12);
 assert.ok(played.every(sound => sound === sample));
 console.log("Repeated click and mute tests passed");
+
+const api = window.test;
+const url = "https://example.org/live.m3u8";
+const [pinned, normal] = api.parseChannelList(
+  ["Pinned|" + url, "#always", "Normal|" + url].join("\n"), { id: "musik" }
+);
+for (const [status, hide, expected] of [
+  [{ state: "geo" }, false, true], [{ state: "geo" }, true, false],
+  [{ state: "dead", failures: 2 }, false, true],
+  [{ state: "dead", failures: 3 }, false, false],
+  [{ state: "restricted" }, true, true], [undefined, true, true]
+]) {
+  api.filters({ [url]: status }, hide);
+  assert.equal(api.isVisibleChannel(pinned), true);
+  assert.equal(api.isVisibleChannel(normal), expected);
+}
+console.log("Geo, missing status, failure threshold and #always tests passed");
