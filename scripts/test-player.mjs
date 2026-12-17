@@ -23,14 +23,15 @@ const window = {
   },
   clearTimeout(id) { if (id === 1) timer = null; if (id === 2) hideBar = null; }
 };
+const nodes = { app: { style: {} }, zoomMenu: { querySelectorAll: () => [] }, zoomValue: {} };
 vm.runInNewContext(source.replace('  if (document.readyState', `
   state.sounds = false;
   updateClock = function () {};
-  global.test = { parseChannelList, isVisibleChannel,
+  global.test = { setZoom, updateNavSelection, parseChannelList, isVisibleChannel,
     filters(status, hide) { channelStatus = status; hideGeo = hide; },
     handleKey, state, soundTick, setAudio(ctx, buffer) { clickContext = ctx; clickBuffer = buffer; }, openPlayer: openPlayer, closePlayer: closePlayer, el: el };
   if (document.readyState`), {
-  window, document: { readyState: "loading", addEventListener() {}, documentElement: {} }
+  window, document: { getElementById: id => nodes[id], readyState: "loading", addEventListener() {}, documentElement: {} }
 });
 const { openPlayer, closePlayer, el } = window.test;
 Object.assign(el, {
@@ -110,7 +111,8 @@ const [pinned, normal] = api.parseChannelList(
   ["Pinned|" + url, "#always", "Normal|" + url].join("\n"), { id: "musik" }
 );
 for (const [status, hide, expected] of [
-  [{ state: "geo" }, false, true], [{ state: "geo" }, true, false],
+  [{ state: "unknown" }, false, false], [{ state: "unknown" }, true, false],
+  [{ state: "ok" }, true, true], [{ state: "geo" }, false, true], [{ state: "geo" }, true, false],
   [{ state: "dead", failures: 2 }, false, true],
   [{ state: "dead", failures: 3 }, false, false],
   [{ state: "restricted" }, true, true], [undefined, true, true]
@@ -120,3 +122,32 @@ for (const [status, hide, expected] of [
   assert.equal(api.isVisibleChannel(normal), expected);
 }
 console.log("Geo, missing status, failure threshold and #always tests passed");
+
+el.settingsOverlay = { style: {} };
+const rail = el.categoryRail = {
+  scrollTop: 0, clientTop: 0, contains: () => false,
+  querySelectorAll: () => tiles, querySelector: () => tiles.find(t => t.selected)
+};
+let scale;
+rail.getBoundingClientRect = () => ({ top: 50, bottom: 50 + 300 * scale });
+const tiles = Array.from({ length: 18 }, (_, i) => ({
+  classList: { toggle(_, selected) { tiles[i].selected = selected; } },
+  getAttribute: () => String(i), setAttribute() {}, removeAttribute() {},
+  getBoundingClientRect() {
+    const top = 50 + (72 * i - rail.scrollTop) * scale;
+    return { top, bottom: top + 64 * scale };
+  }
+}));
+for (const value of [null, "invalid", "100", "110", "125", "140", "150", "175"]) {
+  api.setZoom(value);
+  scale = (Number(value) || 125) / 100;
+  assert.equal(nodes.app.style.transform, "scale(" + scale + ")");
+  assert.ok(Math.abs(parseFloat(nodes.app.style.width) * scale - 100) < 0.001);
+  assert.equal(el.settingsOverlay.style.transform, nodes.app.style.transform);
+  for (const index of [0, 9, 17, 12, 3, 0]) {
+    api.updateNavSelection(String(index));
+    const rect = tiles[index].getBoundingClientRect();
+    assert.ok(rect.top >= 50 && rect.bottom <= rail.getBoundingClientRect().bottom + 0.01);
+  }
+}
+console.log("Zoom and category scrolling tests passed");

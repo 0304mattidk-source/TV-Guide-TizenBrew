@@ -80,7 +80,28 @@
       <button type="button" class="settings-close" id="settingsClose" aria-label="Luk indstillinger">×</button>
     </div>
 
-    <div class="settings-section-label">Video</div>
+    <div class="settings-section-label">Visning</div>
+    <div class="settings-option-row settings-control-row">
+      <div class="settings-option-copy">
+        <div class="settings-option-title">Zoom</div>
+        <div class="settings-option-desc">Størrelse på guide og menuer. 100 % er den oprindelige størrelse.</div>
+      </div>
+      <div class="settings-dropdown-wrap">
+        <button type="button" class="dropdown-trigger settings-control" id="zoomTrigger" aria-haspopup="listbox" aria-expanded="false">
+          <span id="zoomValue">125 %</span><span class="dropdown-chevron">⌄</span>
+        </button>
+        <div class="dropdown-menu" id="zoomMenu" role="listbox" aria-label="Zoom">
+          <button type="button" class="dropdown-option" data-value="100">100 %</button>
+          <button type="button" class="dropdown-option" data-value="110">110 %</button>
+          <button type="button" class="dropdown-option" data-value="125">125 %</button>
+          <button type="button" class="dropdown-option" data-value="140">140 %</button>
+          <button type="button" class="dropdown-option" data-value="150">150 %</button>
+          <button type="button" class="dropdown-option" data-value="175">175 %</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-section-label section-spaced">Video</div>
     <div class="settings-option-row settings-control-row">
       <div class="settings-option-copy">
         <div class="settings-option-title">Videokvalitet</div>

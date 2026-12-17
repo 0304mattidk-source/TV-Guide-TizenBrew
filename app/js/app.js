@@ -4,6 +4,8 @@
   var CHANNEL_REPO = "https://raw.githubusercontent.com/0304mattidk-source/kanal-liste-iptv/main/";
   var CHANNEL_CACHE_KEY = "tv-guide-channels-cache-v2";
   var EPG_CACHE_KEY = "tv-guide-epg-cache-v1";
+  var zoomScale = 1;
+  var ZOOM_KEY = "tv-guide-zoom-v1";
   var GEO_KEY = "tv-guide-hide-geo";
   var hideGeo = false;
   var catalog = [];
@@ -166,6 +168,7 @@
   function isVisibleChannel(channel) {
     var item = channelStatus[channel.stream];
     if (channel.always || !item) return true;
+    if (item.state === "unknown") return false;
     if (item.state === "geo") return !hideGeo;
     return !(item.state === "dead" && item.failures >= 3);
   }
@@ -445,14 +448,27 @@
   }
 
   function updateNavSelection(categoryId) {
-    if (!categoryId || state.selectedCategory === categoryId) return;
+    if (!categoryId) return;
+    if (state.selectedCategory === categoryId) {
+      revealCategory(el.categoryRail.querySelector(".category-tile.selected"));
+      return;
+    }
     state.selectedCategory = categoryId;
     var buttons = el.categoryRail.querySelectorAll(".category-tile");
     for (var i = 0; i < buttons.length; i++) {
       var selected = buttons[i].getAttribute("data-category") === categoryId;
       buttons[i].classList.toggle("selected", selected);
-      if (selected) buttons[i].setAttribute("aria-current", "location");
+      if (selected) {
+        buttons[i].setAttribute("aria-current", "location");
+        revealCategory(buttons[i]);
+      }
       else buttons[i].removeAttribute("aria-current");
+    }
+  }
+
+  function revealCategory(tile) {
+    if (tile && !el.categoryRail.contains(document.activeElement)) {
+      scrollFocusedIntoView(el.categoryRail, tile);
     }
   }
 
@@ -464,13 +480,21 @@
     if (!sections.length) return;
 
     var containerRect = el.channelScroll.getBoundingClientRect();
-    var anchorY = containerRect.top + 88;
+    var focused = document.activeElement;
+    if (focused && focused._tvChannel && el.sections.contains(focused)) {
+      var bounds = focused.getBoundingClientRect();
+      if (bounds.top >= containerRect.top - 1 && bounds.bottom <= containerRect.bottom + 1) {
+        updateNavSelection(focused._tvChannel.categoryId);
+        return;
+      }
+    }
+    var anchorY = containerRect.top + 88 * zoomScale;
     var activeSection = null;
     var firstVisible = null;
 
     for (var i = 0; i < sections.length; i++) {
       var rect = sections[i].getBoundingClientRect();
-      if (rect.bottom <= containerRect.top + 6) continue;
+      if (rect.bottom <= containerRect.top + 6 * zoomScale) continue;
       if (!firstVisible) firstVisible = sections[i];
       if (rect.top <= anchorY) activeSection = sections[i];
       else if (activeSection) break;
@@ -615,46 +639,36 @@
     }
   }
 
-  function animateContainerScroll(container) {
-    if (!container) return;
-    container.scrollTop = container._tvGuideScrollTarget || 0;
+  function setZoom(value) {
+    var percent = Number(value);
+    if ([100, 110, 125, 140, 150, 175].indexOf(percent) < 0) percent = 125;
+    zoomScale = percent / 100;
+    // Keep AVPlay outside the transformed guide and settings layers.
+    [byId("app"), el.settingsOverlay].forEach(function (layer) {
+      layer.style.width = layer.style.height = (100 / zoomScale) + "%";
+      layer.style.transform = "scale(" + zoomScale + ")";
+    });
+    byId("zoomValue").textContent = percent + " %";
+    var options = byId("zoomMenu").querySelectorAll(".dropdown-option");
+    for (var i = 0; i < options.length; i++) {
+      options[i].classList.toggle("selected-option", options[i].getAttribute("data-value") === String(percent));
+    }
   }
 
   function scrollFocusedIntoView(container, element) {
     if (!container || !element) return;
-    var containerRect = container.getBoundingClientRect();
-    var visibleTop = containerRect.top + container.clientTop + 8;
-    var visibleBottom = containerRect.bottom - 8;
-    var current = container.scrollTop;
-    var target = typeof container._tvGuideScrollTarget === "number" ?
-      container._tvGuideScrollTarget : current;
-    target = Math.max(0, Math.min(container.scrollHeight - container.clientHeight, target));
-
-    var section = element.classList && element.classList.contains("channel-row") ?
-      element.parentNode : null;
-    if (section && section.querySelector(".channel-row") === element) {
-      var heading = section.querySelector(".group-heading");
-      if (heading) {
-        var headingRect = heading.getBoundingClientRect();
-        var predictedHeadingTop = headingRect.top - (target - current);
-        if (predictedHeadingTop < visibleTop) {
-          target -= visibleTop - predictedHeadingTop;
-        }
-      }
+    // Rectangles are scaled screen pixels, scrollTop is in layout pixels.
+    var frame = container.getBoundingClientRect();
+    var rect = element.getBoundingClientRect();
+    var top = rect.top;
+    if (element._tvChannel && element.parentNode.querySelector(".channel-row") === element) {
+      var heading = element.parentNode.querySelector(".group-heading");
+      if (heading) top = heading.getBoundingClientRect().top;
     }
-
-    var elementRect = element.getBoundingClientRect();
-    var predictedTop = elementRect.top - (target - current);
-    var predictedBottom = elementRect.bottom - (target - current);
-    if (predictedTop < visibleTop) {
-      target -= visibleTop - predictedTop;
-    } else if (predictedBottom > visibleBottom) {
-      target += predictedBottom - visibleBottom;
-    }
-
-    target = Math.max(0, Math.min(container.scrollHeight - container.clientHeight, target));
-    container._tvGuideScrollTarget = target;
-    animateContainerScroll(container);
+    var above = (top - frame.top) / zoomScale - container.clientTop - 8;
+    var below = (rect.bottom - frame.bottom) / zoomScale + 8;
+    if (above < 0) container.scrollTop = Math.max(0, Math.floor(container.scrollTop + above));
+    else if (below > 0) container.scrollTop = Math.ceil(container.scrollTop + below);
   }
 
   function focusWithScroll(element, container) {
@@ -665,8 +679,7 @@
     }
     var previousScroll = container.scrollTop;
     element.focus();
-    // Undo Chromium's immediate focus auto-scroll; the single RAF animator
-    // below then follows the focused row without restarting on every key repeat.
+    // Use the same margins in both directions after native focus scrolling.
     if (Math.abs(container.scrollTop - previousScroll) > 0.1) {
       container.scrollTop = previousScroll;
     }
@@ -760,7 +773,7 @@
     closeDropdown();
     el.settingsOverlay.classList.add("hidden");
     el.settingsOverlay.setAttribute("aria-hidden", "true");
-    if (el.settingsButton) el.settingsButton.focus();
+    if (el.settingsButton) focusWithScroll(el.settingsButton, el.categoryRail);
   }
 
   function bitrateSetting(quality) {
@@ -1404,6 +1417,13 @@
       if (!state.searchOpen) el.searchWrap.classList.remove("focused");
     });
 
+    setZoom(cacheRead(ZOOM_KEY));
+    setupDropdown(byId("zoomTrigger"), byId("zoomMenu"), function (value) {
+      setZoom(value);
+      cacheWrite(ZOOM_KEY, value);
+      showToast("Zoom gemt: " + value + " %");
+    });
+
     var savedQuality = cacheRead(QUALITY_KEY) || "highest";
     if (savedQuality === "HIGHEST") savedQuality = "highest";
     if (savedQuality === "AVERAGE") savedQuality = "auto";
@@ -1472,7 +1492,7 @@
 
     loadChannels().then(function () {
       el.statusLine.textContent = state.allChannels.length + " kanalplaceringer · opdateret fra GitHub";
-      if (state.categories.length) updateNavSelection(state.categories[0].id);
+      updateCategoryFromScroll();
     }).catch(function () {
       el.statusLine.textContent = "Kanallisten kunne ikke hentes";
       showToast("Kanallisten fra GitHub kunne ikke indlæses.");
