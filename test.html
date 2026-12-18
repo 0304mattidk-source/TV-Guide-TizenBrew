@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>Keyboard test</title>
+<iframe width="1280" height="720" src="index.html"></iframe>
+<script>
+const wait = () => new Promise(resolve=>setTimeout(resolve,150));
+(async()=>{
+ const frame=document.querySelector('iframe');
+ let win,doc;
+ for(let i=0;i<140;i++){
+   await wait();
+   win=frame.contentDocument.querySelector('iframe')?.contentWindow;
+   doc=win?.document;
+   if(doc?.querySelectorAll('.channel-row').length>2 && win.tvStarted)break;
+ }
+ const press=key=>{for(const type of ['keydown','keyup'])doc.activeElement.dispatchEvent(new win.KeyboardEvent(type,{bubbles:true,cancelable:true,key}))};
+ function check(ok,label){if(!ok)throw Error(label)}
+ check(doc.querySelectorAll('.channel-row').length>2,'channel list');
+ doc.querySelector('.channel-row').focus();
+ press('ArrowDown');check(doc.activeElement===doc.querySelectorAll('.channel-row')[1],'down');
+ press('ArrowLeft');check(doc.activeElement.matches('.category-tile'),'left');
+ press('ArrowRight');check(doc.activeElement.matches('.channel-row'),'right');
+ press('Enter');check(win.webapis.avplay.getState()==='PLAYING','open');
+ press('ArrowUp');check(doc.querySelector('#options button'),'menu');
+ press('Escape');press('Escape');check(doc.querySelector('#playerOverlay.hidden'),'back');
+ document.body.dataset.result='passed';
+})().catch(err=>document.body.dataset.result=err.message);
+</script>

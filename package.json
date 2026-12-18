@@ -1,9 +1,0 @@
-{
-  "name": "tv-guide-tizen",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Dansk programguide og live-TV-app til Samsung Tizen 4.0",
-  "scripts": {
-    "verify": "node scripts/verify.mjs && node scripts/test-player.mjs"
-  }
-}

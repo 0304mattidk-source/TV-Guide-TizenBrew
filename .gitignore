@@ -1,8 +1,0 @@
-.tmp/
-node_modules/
-.buildResult/
-.tizen-build/
-release/
-icon.png
-*.wgt
-dist/

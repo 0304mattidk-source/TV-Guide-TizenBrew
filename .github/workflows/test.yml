@@ -1,0 +1,18 @@
+name: Preview keyboard test
+on:
+  push:
+    branches: [gh-pages]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check preview.js
+          python3 -m http.server 8020 --bind 127.0.0.1 >/tmp/server.log 2>&1 &
+          sleep 1
+          google-chrome --headless --disable-gpu --virtual-time-budget=30000 --dump-dom http://127.0.0.1:8020/test.html > /tmp/preview-result.html
+          grep -o 'data-result="[^"]*"' /tmp/preview-result.html
+          grep -q 'data-result="passed"' /tmp/preview-result.html

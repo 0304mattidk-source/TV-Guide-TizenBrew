@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="da">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TV Guide · Interaktiv forhåndsvisning</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eaf1ff;background:#070a10;font:15px system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;padding:14px 3vw;gap:12px}
+header,footer,.keys{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+strong{font-size:19px;letter-spacing:-.6px}
+span,footer{color:#a6b4c9;font-size:13px}
+button,kbd{font:inherit;background:#182131;border:1px solid #364154;border-radius:9px;color:#e9f1ff;padding:6px 11px}
+button{cursor:pointer}button:hover,button:focus{background:#324564}
+kbd{padding:3px 7px;margin-right:4px}
+main{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
+#screen{position:relative;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px #253246;background:#111822;display:grid;place-items:center}
+iframe{position:absolute;inset:0;width:1920px;height:1080px;border:0;transform-origin:top left}
+#screen:fullscreen{border-radius:0;background:#000}
+#screen:fullscreen iframe{inset:auto}
+@media(max-width:720px){body{padding:8px;gap:6px}footer{font-size:11px}.keys{gap:6px}header span{display:none}}
+</style>
+<header><div class="keys"><strong>TV Guide</strong><span id="version">Henter brugerfladen…</span></div>
+<div class="keys"><button id="restart">Genindlæs</button><button id="full">Fuld skærm</button></div></header>
+<main><div id="screen"><div id="loading">Henter TV Guide…</div><iframe title="TV Guide – brug piletasterne" src="screen.html"></iframe></div></main>
+<footer><div class="keys"><div><kbd>← ↑ ↓ →</kbd> Navigér</div><div><kbd>Enter</kbd> Vælg</div><div><kbd>Hold Enter</kbd> Favorit</div><div><kbd>Esc</kbd> Tilbage</div><div><kbd>PgUp / PgDn</kbd> Kanal</div></div><span>Simuleret afspilning</span></footer>
+<script>
+const frame=document.querySelector('iframe'), box=document.querySelector('#screen'), area=document.querySelector('main');
+function fit(){
+  const target=document.fullscreenElement||area;
+  const scale=Math.min(target.clientWidth/1920,target.clientHeight/1080);
+  box.style.width=1920*scale+'px'; box.style.height=1080*scale+'px';
+  frame.style.transform='scale('+scale+')';
+  frame.style.left=document.fullscreenElement?(target.clientWidth-1920*scale)/2+'px':'0';
+  frame.style.top=document.fullscreenElement?(target.clientHeight-1080*scale)/2+'px':'0';
+}
+function focusTV(){frame.contentWindow.focus()}
+new ResizeObserver(fit).observe(area);addEventListener('resize',fit);
+document.onfullscreenchange=()=>{fit();focusTV()};
+document.querySelector('#full').onclick=()=>{box.requestFullscreen().then(focusTV).catch(focusTV)};
+document.querySelector('#restart').onclick=()=>location.reload();
+window.readyTV=label=>{
+ document.querySelector('#version').textContent=label;
+ document.querySelector('#loading').hidden=true;
+ focusTV();
+};
+document.addEventListener('keydown',e=>{
+ if(!e.key.startsWith('Arrow'))return;
+ e.preventDefault();focusTV();
+ frame.contentDocument.dispatchEvent(new KeyboardEvent('keydown',{key:e.key,bubbles:true,cancelable:true}));
+});
+fit();
+</script>
+</html>
