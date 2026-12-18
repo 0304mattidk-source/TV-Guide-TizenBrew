@@ -4,6 +4,8 @@ Dansk programguide og live-TV-app til Samsung The Frame fra 2018 med Tizen 4.0.
 
 Appen bygges som en **selvstændig Samsung Tizen Web App (.wgt)**. Den er ikke et TizenBrew-modul. TizenBrew Installer Desktop på Windows bruges kun til at hente og installere WGT-pakken.
 
+Du kan se en forhåndsvisning af appens ui her [Simuleret app](https://0304mattidk-source.github.io/TV-Guide-TizenBrew/).
+
 ## Funktioner
 
 - Dansk kanaloversigt med kategorier fra [kanal-liste-iptv](https://github.com/0304mattidk-source/kanal-liste-iptv).
