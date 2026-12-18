@@ -90,3 +90,17 @@ EPG-workflowet opdaterer data automatisk hver dag kl. 03:25 UTC og kan startes m
 - Back / Return: luk afspiller eller indstillinger.
 - Play/Pause: pause eller genoptag afspilning, hvor streamen understøtter det.
 - Søgning åbnes først, når søgefeltet vælges med Enter.
+
+## TV-betjening fra build 68
+
+- Vælg land øverst i venstre liste. Under Indstillinger → Kanaler kan du slå den ekstra amerikanske musikliste fra. USA har stadig sin egen lokale musikkategori.
+- Hold OK i 0,7 sekund på en kanal for at tilføje eller fjerne en favorit. Favoritter og senest sete gemmes lokalt og vises for den aktive kanalliste.
+- CH+/CH− skifter kanal. OK pauser eller fortsætter. Højre vælger undertekster. Pil op åbner kanalmenuen med programoplysninger, lydspor, streamdata, spoling og eventuelle reservekilder. Funktionerne afhænger af stream og TV.
+- Ved afspilningsfejl forsøger appen igen med en kort forsinkelse. Du kan vælge en anden kilde manuelt ved lydproblemer. Tilføj eventuelt en linje med `#backup https://example.org/live.m3u8` efter kanalens linje i kanalrepoet. Brug én linje pr. reservekilde.
+- Internationale data kommer fra [IPTV Nexus](https://dearbulut.github.io/iptv/). Workflowet International TV lists opdaterer grenen countries hver sjette time. Kun kilder markeret online, der bruger HTTPS og ikke kræver særskilte headers, indgår. Dette bekræfter ikke dansk tilgængelighed.
+
+### Opdateringer uden pc
+
+Installer den nye grundpakke én gang. Ved koldstart henter appen versionsoplysninger fra grenen tv-updates, som udgives efter en godkendt GitHub-build. En nyere kompatibel version af HTML, CSS og JavaScript anvendes automatisk. Indstillinger viser den aktive version. Tilliden bygger på HTTPS og adgangskontrollen til dette repo. SHA-256 kontrollerer filens integritet, det er ikke en selvstændig signatur. Beskyt skriveadgangen til main, tv-updates og workflows.
+
+Ved manglende net, ældre webmotor uden understøttelse, forkert hash eller fejl under opstart bruges den medfølgende version. Der skrives ikke ny WGT eller ændrede systemtilladelser til TV'et. Ændringer i boot.js, config.xml, ikoner og lokale mediefiler kan kræve en ny installation. Hent altid selve projektet fra main.

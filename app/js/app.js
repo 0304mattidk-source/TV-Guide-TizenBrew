@@ -159,6 +159,16 @@
     } catch (ignore) { return []; }
   }
 
+  var alternateSources = {};
+  function sourceList(c) {
+    var key = (c.epgId || "").split("@")[0];
+    var urls = [c.stream];
+    (c.backups || []).concat(alternateSources[key] || []).forEach(function (url) {
+      if (/^https?:\/\//i.test(url) && urls.indexOf(url) < 0 && urls.length < 6) urls.push(url);
+    });
+    return urls;
+  }
+
   function channelKey(c) { return c.epgId || c.stream; }
   function remember(channel) {
     if (!channel.stream) return;
@@ -383,8 +393,14 @@
       ["Til live", function () { seekLive(0); }],
       ["Genstart afspilning", function () { openPlayer(c); }]
     ];
-    if (c.backups && c.backups.length) items.push(["Skift kilde", function () {
-      openPlayer(c, (activeSource + 1) % (1+c.backups.length));
+    var sources = sourceList(c);
+    if (sources.length > 1) items.push(["Skift kilde · " + (activeSource+1) + "/" + sources.length, function () {
+      menu("Vælg kilde", "Valget huskes på dette TV.", sources.map(function (url, index) {
+        return [(index === activeSource ? "✓  " : "") + "Kilde " + (index + 1) + " · " + url.split("/")[2], function () {
+          cacheWrite("tv-source-" + channelKey(c), url);
+          openPlayer(c, index);
+        }];
+      }));
     }]);
     menu(c.name, "CH + / − skifter kanal", items);
   }
@@ -615,9 +631,10 @@
     var rows = channelRows;
     var index = row._guideIndex;
     if (rows[index] !== row) return;
-    var start = Math.max(0, index - 4);
-    var end = Math.min(rows.length, index + 9);
+    var start = Math.max(0, index - 13);
+    var end = Math.min(rows.length, index + 14);
     for (var j = start; j < end; j++) {
+      fillRow(rows[j], rows[j]._tvChannel);
       loadChannelLogo(rows[j].querySelector(".logo-image"));
     }
   }
@@ -632,6 +649,13 @@
     button._guideIndex = channelRows.length;
     channelRows.push(button);
 
+    if (state.allChannels.length < 300 || button._guideIndex < 16) fillRow(button, channel);
+    bindRow(button, channel);
+    return button;
+  }
+
+  function fillRow(button, channel) {
+    if (button.firstChild) return;
     var logo = document.createElement("span");
     logo.className = "logo-tile " + channelLogoClass(channel);
     if (channel.logo) {
@@ -698,7 +722,9 @@
     button.appendChild(info);
     button.appendChild(infoDivider);
     button.appendChild(track);
+  }
 
+  function bindRow(button, channel) {
     button.addEventListener("click", function () {
       openPlayer(channel);
     });
@@ -714,7 +740,6 @@
         autoPlayTimer = null;
       }
     });
-    return button;
   }
 
   function updateNavSelection(categoryId) {
@@ -746,6 +771,16 @@
   // of the channel list, even when the user scrolls without clicking a tile.
   function updateCategoryFromScroll() {
     if (!el.channelScroll || !el.sections) return;
+    if (channelRows.length >= 300) {
+      var low = 0, high = channelRows.length - 1;
+      var top = el.channelScroll.getBoundingClientRect().top;
+      while (low < high) {
+        var mid = (low + high) >> 1;
+        if (channelRows[mid].getBoundingClientRect().bottom < top) low = mid + 1;
+        else high = mid;
+      }
+      loadLogosAround(channelRows[low]);
+    }
     var sections = el.sections.querySelectorAll(".section");
     if (!sections.length) return;
 
@@ -893,6 +928,7 @@
       }
     }
 
+    if (channelRows.length) loadLogosAround(channelRows[0]);
     if (!visibleCount && document.activeElement === document.body) el.countryButton.focus();
     updateCategoryFromScroll();
 
@@ -1195,9 +1231,9 @@
   function openPlayer(channel, source, attempt) {
     global.clearTimeout(retryTimer);
     retryTimer = null;
-    activeSource = source || 0;
+    var urls = sourceList(channel);
+    activeSource = source == null ? Math.max(0, urls.indexOf(cacheRead("tv-source-" + channelKey(channel)))) : source;
     attempt = attempt || 0;
-    var urls = [channel.stream].concat(channel.backups || []);
     var url = urls[activeSource];
     var startedAt = 0;
     var session = ++playbackSession;
@@ -1730,7 +1766,7 @@
     var rows = channelRows;
     for (var i = 0; i < rows.length; i++) {
       var channel = rows[i]._tvChannel;
-      if (!channel) continue;
+      if (!channel || !rows[i].firstChild) continue;
       var track = rows[i].querySelector(".program-track");
       if (track) {
         track.innerHTML = "";
@@ -1930,6 +1966,9 @@
       }
     });
     registerRemoteKeys();
+    fetchText(exportURL + "sources.json").then(function (raw) {
+      alternateSources = JSON.parse(raw) || {};
+    }).catch(function () {});
     fetchText(exportURL + "countries.json").then(function (raw) {
       availableCountries = JSON.parse(raw);
     }).catch(function () {});

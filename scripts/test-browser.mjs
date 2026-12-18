@@ -13,6 +13,7 @@ const test = async function () {
   try {
     await wait(600);
     check(window.tvStarted, 'app startup');
+    if (window.expectedUpdate) check(window.tvVersion.includes('Automatisk'), 'update activation');
     check(q('.country-tile').textContent.includes('Danmark'), 'DK');
     q('.country-tile').click();
     q('#options button:nth-of-type(2)').click();
@@ -43,6 +44,10 @@ const mock = function () {
   window.webapis={avplay:{getState(){return "PLAYING";},stop(){},close(){},open(){},
     prepareAsync(ok){ok();},setDisplayRect(){},play(){}}};
   window.fetch = async function(url) {
+    if (url.endsWith('latest.json')) return {ok:true,json:async()=>window.expectedUpdate};
+    if (window.expectedUpdate && url.includes(window.expectedUpdate.sha256)) {
+      return {ok:true,arrayBuffer:async()=>Uint8Array.from(atob(window.feed), ch=>ch.charCodeAt(0)).buffer};
+    }
     const data = {
       'categories.json':[{id:'danske',name:'Dansk',path:'dk.txt'},{id:'musik',name:'Musik',path:'music.txt'}],
       'dk.txt':'Test DK|https://example.org/dk','music.txt':'Music|https://example.org/music',
@@ -52,10 +57,15 @@ const mock = function () {
     return {ok:true,text:async()=>typeof data==='string'?data:JSON.stringify(data),json:async()=>data};
   };
 };
+for (const online of [false,true]) {
 const path=resolve('dist/ui-test.html');
+const meta=JSON.parse(fs.readFileSync('dist/feed/latest.json'));
+const feed=fs.readFileSync('dist/feed/'+meta.sha256+'.json').toString('base64');
+const inject=online?'window.expectedUpdate='+JSON.stringify(meta)+';window.feed="'+feed+'";':'';
 fs.writeFileSync(path,page.replace('<head>', '<head><base href="'+pathToFileURL(resolve('app'))+'/">')
-  .replace('<script type="text/javascript" src="$WEBAPIS/webapis/webapis.js"></script>', '<script>('+mock+')()</script>')
+  .replace('<script type="text/javascript" src="$WEBAPIS/webapis/webapis.js"></script>', '<script>'+inject+'('+mock+')()</script>')
   .replace('</body>', '<script>('+test+')()</script></body>'));
-const run=spawnSync('google-chrome',['--headless','--disable-gpu','--disable-background-networking','--allow-file-access-from-files','--virtual-time-budget=4000','--dump-dom',pathToFileURL(path).href+'#local'],{encoding:'utf8',timeout:45000});
+const run=spawnSync('google-chrome',['--headless','--disable-gpu','--disable-background-networking','--allow-file-access-from-files','--virtual-time-budget=4000','--dump-dom',pathToFileURL(path).href+(online?'':'#local')],{encoding:'utf8',timeout:45000});
 assert.ok(run.stdout?.includes('data-test="passed"'),run.stdout?.match(/<body[^>]*>/)?.[0] || run.stderr?.slice(-500) || String(run.error));
-console.log('Browser navigation passed');
+console.log('Browser navigation passed',online?'updated':'installed');
+}

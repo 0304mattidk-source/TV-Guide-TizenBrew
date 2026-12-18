@@ -32,9 +32,15 @@ def convert(channels):
 
 def update(code):
     try:
-        url = 'https://dearbulut.github.io/iptv/api/v1/by-country/' + code + '.json'
-        with urlopen(url, timeout=45) as response:
-            rows = convert(json.load(response))
+        for key in (('gb', 'uk') if code == 'gb' else (code,)):
+            url = 'https://dearbulut.github.io/iptv/api/v1/by-country/' + key + '.json'
+            try:
+                with urlopen(url, timeout=45) as response:
+                    rows = convert(json.load(response))
+                break
+            except OSError:
+                if key != 'gb':
+                    raise
         if not rows:
             raise ValueError('empty')
         (ROOT / (code+'.json')).write_text(json.dumps(rows, ensure_ascii=False))
@@ -45,7 +51,15 @@ def update(code):
 
 if __name__ == '__main__':
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        list(pool.map(update, COUNTRIES))
+        list(pool.map(update, COUNTRIES + ['dk']))
+    sources = {}
+    for code in ('us', 'dk'):
+        path = ROOT / (code+'.json')
+        if path.exists():
+            for row in json.loads(path.read_text()):
+                if code == 'dk' or row['group'] == 'music':
+                    sources[row['epgId']] = [row['stream']] + row['backups']
+    (ROOT / 'sources.json').write_text(json.dumps(sources))
     available = [code for code in COUNTRIES if (ROOT / (code+'.json')).exists()]
     if not available:
         raise RuntimeError('No valid countries')
