@@ -139,11 +139,276 @@
     });
   }
 
+  var exportURL = "https://raw.githubusercontent.com/0304mattidk-source/TV-Guide-TizenBrew/countries/";
+  var countries = { dk:"Danmark", se:"Sverige", no:"Norge", fi:"Finland", is:"Island", de:"Tyskland",
+    gb:"Storbritannien", us:"USA", ca:"Canada", fr:"Frankrig", es:"Spanien", it:"Italien", nl:"Nederlandene",
+    be:"Belgien", pl:"Polen", tr:"Tyrkiet", pt:"Portugal", at:"Østrig", ch:"Schweiz", au:"Australien",
+    ie:"Irland", ua:"Ukraine", in:"Indien", jp:"Japan", br:"Brasilien" };
+  var groups = { music:"Musik", news:"Nyheder", sports:"Sport", movies:"Film", entertainment:"Underholdning",
+    kids:"Børn", general:"Generelt", documentary:"Dokumentar", other:"Andre", education:"Uddannelse",
+    religious:"Religion", business:"Erhverv", lifestyle:"Livsstil", series:"Serier", culture:"Kultur",
+    weather:"Vejr", comedy:"Komedie", travel:"Rejser", animation:"Animation", science:"Videnskab" };
+  var country = "dk", foreign = [], availableCountries = [], countryRequest = 0;
+  var includeMusic = true, favorites = [], recent = [], dialog = null, returnFocus = null;
+  var retryTimer = null, longTimer = null, heldRow = null, activeSource = 0;
+
+  function readList(key) {
+    try {
+      var values = JSON.parse(cacheRead(key) || "[]");
+      return Array.isArray(values) ? values : [];
+    } catch (ignore) { return []; }
+  }
+
+  function channelKey(c) { return c.epgId || c.stream; }
+  function remember(channel) {
+    if (!channel.stream) return;
+    var id = channelKey(channel);
+    recent = [id].concat(recent.filter(function (key) { return key !== id; })).slice(0, 40);
+    cacheWrite("tv-recent", JSON.stringify(recent));
+  }
+
+  function rebuildLists() {
+    var byKey = Object.create(null);
+    state.allChannels.forEach(function (c) { byKey[channelKey(c)] = c; });
+    function prepend(keys, id, label) {
+      var rows = keys.filter(function (key) { return !!byKey[key]; }).slice(0, id === "recent" ? 10 : keys.length)
+        .map(function (key) {
+          var row = Object.assign({}, byKey[key]);
+          row.categoryId = id;
+          row.categoryName = label;
+          return row;
+        });
+      if (rows.length) state.categories.unshift({id:id, name:label, channels:rows});
+    }
+    prepend(recent, "recent", "Senest sete");
+    prepend(favorites, "favorites", "Favoritter");
+  }
+
+  function toggleFavorite(c) {
+    var id = channelKey(c), i = favorites.indexOf(id);
+    if (i < 0) favorites.push(id);
+    else favorites.splice(i, 1);
+    cacheWrite("tv-favorites", JSON.stringify(favorites));
+    showToast(i < 0 ? "Føjet til favoritter" : "Fjernet fra favoritter");
+    if (!state.playerOpen) refreshAndFocus(c);
+  }
+
+  function refreshAndFocus(c) {
+    suppressAutoUntil = Date.now() + 1500;
+    applyChannelFilters();
+    var match = null;
+    channelRows.forEach(function (row) {
+      var data = row._tvChannel;
+      if (channelKey(data) === channelKey(c) && (!match || data.categoryId === c.categoryId)) match = row;
+    });
+    if (match) focusWithScroll(match, el.channelScroll);
+  }
+
+  function visibleCatalog() {
+    var lists = country === "dk" ? catalog.slice() : foreign.slice();
+    var music = catalog.filter(function (c) { return c.id === "musik"; })[0];
+    lists = lists.filter(function (c) { return c.id !== "musik"; });
+    if (includeMusic && music) {
+      var seen = Object.create(null);
+      lists.forEach(function (list) {
+        list.channels.forEach(function (c) { seen[channelKey(c)] = true; });
+      });
+      var extras = music.channels.filter(function (c) { return !seen[channelKey(c)]; });
+      if (extras.length) lists.push({id:"musik",name:country === "dk" ? music.name : "Musik · USA",channels:extras});
+    }
+    return lists;
+  }
+
+  function groupCountry(rows, code) {
+    var map = Object.create(null), lists = [];
+    rows.forEach(function (row) {
+      if (!row || !/^https:\/\//.test(row.stream) || !row.name) return;
+      var group = row.group || "other";
+      var label = groups[group] || group.charAt(0).toUpperCase() + group.slice(1);
+      if (!map[group]) {
+        map[group] = {id:code+"-"+lists.length, name:label, channels:[]};
+        lists.push(map[group]);
+      }
+      row.backups = (row.backups || []).filter(function (url) { return /^https:\/\//.test(url); });
+      row.categoryId = map[group].id;
+      row.categoryName = label;
+      if (!/^https:\/\//.test(row.logo)) row.logo = "";
+      map[group].channels.push(row);
+    });
+    return lists.sort(function (a,b) { return a.name.localeCompare(b.name); });
+  }
+
+  function chooseCountry(code) {
+    var request = ++countryRequest;
+    function select(lists) {
+      if (request !== countryRequest) return;
+      if (code !== "dk" && !lists.length) throw Error("empty");
+      country = code;
+      foreign = lists;
+      cacheWrite("tv-country", country);
+      state.selectedCategory = null;
+      el.searchInput.value = "";
+      el.channelScroll.scrollTop = 0;
+      applyChannelFilters();
+      if (!state.playerOpen && !dialog && el.settingsOverlay.classList.contains("hidden")) {
+        focusWithScroll(el.countryButton, el.categoryRail);
+      }
+    }
+    if (code === "dk") { select([]); return; }
+    showToast("Henter kanaler fra " + countries[code] + "…");
+    fetchText(exportURL + code + ".json").then(function (raw) {
+      if (state.playerOpen) return;
+      select(groupCountry(JSON.parse(raw), code));
+    }).catch(function () {
+      if (request === countryRequest) showToast("Landet kunne ikke hentes. Beholder den aktuelle liste.");
+    });
+  }
+
+  function dismissMenu() {
+    if (!dialog) return;
+    dialog = null;
+    el.options.classList.add("hidden");
+    if (returnFocus && document.body.contains(returnFocus)) {
+      suppressAutoUntil = Date.now() + 1000;
+      returnFocus.focus();
+    } else if (!state.playerOpen) el.countryButton.focus();
+    if (state.playerOpen) showPlayerBar();
+  }
+
+  function menu(title, description, items) {
+    global.clearTimeout(autoPlayTimer);
+    global.clearTimeout(barTimer);
+    if (!dialog) returnFocus = document.activeElement;
+    dialog = [];
+    el.options.innerHTML = "";
+    var panel = document.createElement("section");
+    panel.className = "settings-panel tv-menu";
+    function add(tag, text) {
+      var node = document.createElement(tag);
+      node.textContent = text;
+      panel.appendChild(node);
+      return node;
+    }
+    add("h2", title);
+    if (description) add("p", description);
+    items.concat([["Tilbage"]]).forEach(function (item) {
+      var button = add("button", item[0]);
+      button.onclick = function () {
+        dismissMenu();
+        if (item[1]) item[1]();
+      };
+      dialog.push(button);
+    });
+    el.options.appendChild(panel);
+    el.options.classList.remove("hidden");
+    dialog[0].focus();
+  }
+
+  function countryMenu() {
+    menu("Vælg land", "Kanaler fra IPTV Nexus og din danske kanalliste", Object.keys(countries)
+      .filter(function (code) { return code === "dk" || !availableCountries.length || availableCountries.indexOf(code) >= 0; })
+      .map(function (code) { return [(country === code ? "✓  " : "") + countries[code], function () { chooseCountry(code); }]; }));
+  }
+
+  function extra(track) {
+    try { return JSON.parse(track.extra_info || "{}") || {}; } catch (ignore) { return {}; }
+  }
+  function tracks(current) {
+    try { return (current ? avplay.getCurrentStreamInfo() : avplay.getTotalTrackInfo()) || []; }
+    catch (ignore) { return []; }
+  }
+  function streamInfo() {
+    var lines = [];
+    tracks(true).forEach(function (track) {
+      var x = extra(track);
+      if (track.type === "VIDEO") {
+        var res = x.Width && x.Height ? x.Width + " × " + x.Height : "";
+        var fps = x.fps || x.FrameRate || x.frameRate;
+        var rate = x.Bit_rate || x.bitrate || x.BitRate;
+        lines.push([res, x.fourCC || x.codec, fps && fps + " fps", rate && rate + " bit/s"].filter(Boolean).join(" · "));
+      }
+      if (track.type === "AUDIO") lines.push("Lyd · " + (x.language || x.Language || "Spor " + track.index) + " " + (x.fourCC || ""));
+    });
+    try {
+      var bandwidth = Number(avplay.getStreamingProperty("CURRENT_BANDWIDTH"));
+      if (bandwidth > 0) lines.push("Båndbredde · " + Math.round(bandwidth / 1000) + " kbit/s");
+    } catch (ignore) {}
+    var info = lines.filter(Boolean).join("\n") || "TV’et oplyser ingen streamdata.";
+    menu("Streaminformation", info + "\nKilde " + (activeSource + 1), []);
+  }
+
+  function programInfo(c) {
+    var item = state.epg && global.TVGuideEPG && global.TVGuideEPG.getNowNext(state.epg,c.epgId).current;
+    menu(c.name, item ? [item.title, formatTime(item.start)+" – "+formatTime(item.stop),
+      item.subtitle, item.description || "Ingen beskrivelse."].filter(Boolean).join("\n") :
+      "Der er ingen programoplysninger for denne kanal.", []);
+  }
+
+  function audioMenu() {
+    var current = tracks(true).filter(function (t) { return t.type === "AUDIO"; })[0];
+    var items = tracks(false).filter(function (t) { return t.type === "AUDIO"; }).map(function (t) {
+      var x = extra(t);
+      return [(current && current.index === t.index ? "✓  " : "") + (x.language || x.Language || "Lydspor") + " · " + t.index, function () {
+        try {
+          if (avplay.getState() !== "PLAYING") { showToast("Genoptag afspilning først."); return; }
+          avplay.setSelectTrack("AUDIO", t.index);
+          showToast("Lydspor valgt");
+        } catch (error) { showToast("TV’et kan ikke skifte lydspor på denne stream."); }
+      }];
+    });
+    menu("Lydspor", items.length ? "" : "Ingen valgbare lydspor.", items);
+  }
+
+  function seekLive(delta) {
+    try {
+      var windowMs = avplay.getStreamingProperty("GET_LIVE_DURATION").split("|").map(Number);
+      var start = windowMs[0], end = windowMs[1], now = avplay.getCurrentTime();
+      if (!isFinite(start) || !isFinite(end) || end - start < 3000 || now < start || now > end) throw Error();
+      var target = Math.max(start, Math.min(end - 1500, delta === 0 ? end : now + delta));
+      var session = playbackSession;
+      avplay.seekTo(Math.round(target), function () {
+        if (session === playbackSession) showToast("Ca. " + Math.round((end-target)/1000) + " sek. bag live");
+      }, function () { if (session === playbackSession) showToast("Kan ikke spole her."); });
+    } catch (ignore) { showToast("Denne stream har ingen tilgængelig tidsforskydning."); }
+  }
+
+  function playerMenu() {
+    var c = state.currentChannel;
+    var items = [
+      [favorites.indexOf(channelKey(c)) < 0 ? "☆  Føj til favoritter" : "★  Fjern fra favoritter", function () { toggleFavorite(c); }],
+      ["Programinformation", function () { programInfo(c); }],
+      ["Lydspor", audioMenu], ["Streaminformation", streamInfo],
+      ["Spol 30 sekunder tilbage", function () { seekLive(-30000); }],
+      ["Spol 30 sekunder frem", function () { seekLive(30000); }],
+      ["Til live", function () { seekLive(0); }],
+      ["Genstart afspilning", function () { openPlayer(c); }]
+    ];
+    if (c.backups && c.backups.length) items.push(["Skift kilde", function () {
+      openPlayer(c, (activeSource + 1) % (1+c.backups.length));
+    }]);
+    menu(c.name, "CH + / − skifter kanal", items);
+  }
+
+  function zap(step) {
+    var index = -1, current = state.currentChannel;
+    channelRows.forEach(function (row, i) {
+      if (row._tvChannel === current) index = i;
+    });
+    if (index < 0) index = channelRows.map(function (row) { return channelKey(row._tvChannel); }).indexOf(channelKey(current));
+    for (var n = 1; n <= channelRows.length; n++) {
+      var next = channelRows[(index + step*n + channelRows.length*2) % channelRows.length]._tvChannel;
+      if (channelKey(next) !== channelKey(current)) { openPlayer(next); return; }
+    }
+  }
+
   function parseChannelList(text, category) {
     var channels = [];
     var lines = text.split(/\r?\n/);
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i].trim();
+      if (line.indexOf("#backup ") === 0 && channels.length && /^https?:\/\//i.test(line.slice(8).trim())) {
+        channels[channels.length-1].backups.push(line.slice(8).trim());
+      }
       if (line.toLowerCase() === "#always" && channels.length) {
         channels[channels.length - 1].always = true;
       }
@@ -159,6 +424,7 @@
       channels.push({
         name: name,
         stream: stream,
+        backups: [],
         logo: logo,
         epgId: epgId,
         categoryId: category.id,
@@ -179,12 +445,13 @@
   function applyChannelFilters() {
     state.categories = [];
     state.allChannels = [];
-    catalog.forEach(function (category) {
+    visibleCatalog().forEach(function (category) {
       var channels = category.channels.filter(isVisibleChannel);
       if (!channels.length) return;
       state.categories.push({ id: category.id, name: category.name, channels: channels });
       state.allChannels = state.allChannels.concat(channels);
     });
+    rebuildLists();
     if (!state.categories.some(function (c) { return c.id === state.selectedCategory; })) {
       state.selectedCategory = null;
     }
@@ -404,7 +671,7 @@
     info.className = "channel-info";
     var name = document.createElement("span");
     name.className = "channel-name";
-    name.textContent = channel.name;
+    name.textContent = (favorites.indexOf(channelKey(channel)) >= 0 ? "★ " : "") + channel.name;
     var current = state.epg && global.TVGuideEPG ?
       global.TVGuideEPG.getNowNext(state.epg, channel.epgId) : null;
     var tag = document.createElement("span");
@@ -439,7 +706,7 @@
       soundTick();
       updateNavSelection(channel.categoryId);
       loadLogosAround(button);
-      if (state.playback === "auto") scheduleAutoPlay(channel);
+      if (!dialog && state.playback === "auto") scheduleAutoPlay(channel);
     });
     button.addEventListener("blur", function () {
       if (autoPlayTimer) {
@@ -544,6 +811,11 @@
   function renderGuide() {
     channelRows = [];
     el.categoryRail.innerHTML = "";
+    el.countryButton = document.createElement("button");
+    el.countryButton.className = "settings-tile country-tile";
+    el.countryButton.textContent = "Land · " + countries[country] + "  ⌄";
+    el.countryButton.onclick = countryMenu;
+    el.categoryRail.appendChild(el.countryButton);
     el.sections.innerHTML = "";
     var query = el.searchInput.value.toLowerCase().replace(/^\s+|\s+$/g, "");
     var visibleCount = 0;
@@ -613,7 +885,7 @@
     // Tizen does not automatically focus the first TV control when an app opens.
     // Give the first channel row focus so arrow keys work immediately on the remote.
     var activeElement = document.activeElement;
-    if (!state.playerOpen && visibleCount > 0 &&
+    if (!state.playerOpen && !dialog && visibleCount > 0 &&
         (!activeElement || activeElement === document.body || activeElement === document.documentElement)) {
       var firstFocusableChannel = el.sections.querySelector(".channel-row");
       if (firstFocusableChannel) {
@@ -621,6 +893,7 @@
       }
     }
 
+    if (!visibleCount && document.activeElement === document.body) el.countryButton.focus();
     updateCategoryFromScroll();
 
     updateGuideStatus();
@@ -647,7 +920,8 @@
     if ([100, 110, 125, 140, 150, 175].indexOf(percent) < 0) percent = 125;
     zoomScale = percent / 100;
     // Keep AVPlay outside the transformed guide and settings layers.
-    [byId("app"), el.settingsOverlay].forEach(function (layer) {
+    [byId("app"), el.settingsOverlay, el.options].forEach(function (layer) {
+      if (!layer) return;
       layer.style.width = layer.style.height = (100 / zoomScale) + "%";
       layer.style.transform = "scale(" + zoomScale + ")";
     });
@@ -692,7 +966,7 @@
   function moveVerticalFocus(active, direction) {
     if (!active) return false;
 
-    if (active.classList && (active.classList.contains("category-tile") || active === el.settingsButton)) {
+    if (active.classList && (active.classList.contains("category-tile") || active === el.settingsButton || active === el.countryButton)) {
       var railItems = el.categoryRail.querySelectorAll(".category-tile, .settings-tile");
       var railIndex = -1;
       for (var r = 0; r < railItems.length; r++) {
@@ -844,7 +1118,7 @@
     var action = document.activeElement === button ?
       "← Afspilning   OK · Skift undertekster" :
       (subtitleTrack === null ? "" : "→ Undertekster   ") + "OK · Afspil/pause";
-    el.playerHint.textContent = "BACK · Tilbage   " + action;
+    el.playerHint.textContent = "↑ Menu   ·   CH ±   ·   " + action;
   }
 
   function resetSubtitles() {
@@ -887,7 +1161,7 @@
   }
 
   function showPlayerBar() {
-    if (!state.playerOpen) return;
+    if (!state.playerOpen || dialog) return;
     global.clearTimeout(barTimer);
     el.playerOverlay.classList.remove("bar-hidden");
     barTimer = global.setTimeout(function () {
@@ -918,13 +1192,29 @@
     catch (error) { console.warn("[AVPlay] close", describeAvPlayError(error)); }
   }
 
-  function openPlayer(channel) {
+  function openPlayer(channel, source, attempt) {
+    global.clearTimeout(retryTimer);
+    retryTimer = null;
+    activeSource = source || 0;
+    attempt = attempt || 0;
+    var urls = [channel.stream].concat(channel.backups || []);
+    var url = urls[activeSource];
+    var startedAt = 0;
     var session = ++playbackSession;
     var failed = false;
     var details = [];
     function active() { return state.playerOpen && session === playbackSession; }
     function report(source, detail) {
       if (!active()) return;
+      if (!failed) {
+        if (startedAt && Date.now() - startedAt > 60000) attempt = 0;
+        if (attempt < Math.max(2, urls.length - 1)) {
+          var next = (activeSource + 1) % urls.length;
+          retryTimer = global.setTimeout(function () {
+            if (active()) openPlayer(channel, next, attempt + 1);
+          }, attempt ? 4500 : 2000);
+        }
+      }
       failed = true;
       resetSubtitles();
       clearPrepareTimer();
@@ -932,7 +1222,7 @@
       console.error("[AVPlay]", session, channel.name, entry);
       if (details.indexOf(entry) < 0 && details.length < 5) details.push(entry);
       setPlayerStatus(details.join(" · "));
-      showToast(details.join(" · "));
+      showToast(retryTimer ? "Prøver " + (urls.length > 1 ? "næste kilde…" : "igen…") : details.join(" · "));
     }
 
     global.clearTimeout(autoPlayTimer);
@@ -945,15 +1235,14 @@
     el.playerLogo.textContent = channel.name.substring(0, 3).toUpperCase();
     el.playerOverlay.classList.remove("hidden");
     el.playerOverlay.setAttribute("aria-hidden", "false");
-    setPlayerStatus("Forbinder til stream…");
-    soundTick();
+    setPlayerStatus(attempt ? "Genopretter forbindelsen…" : "Forbinder til stream…");
 
     if (global.webapis && global.webapis.avplay) {
       avplay = global.webapis.avplay;
       try {
         releasePlayer();
         console.log("[AVPlay]", session, channel.name, "open");
-        avplay.open(channel.stream);
+        avplay.open(url);
         if (avplay.setSilentSubtitle) {
           try { avplay.setSilentSubtitle(true); } catch (ignore) { /* Retry after play. */ }
         }
@@ -971,7 +1260,7 @@
               }
             },
             oncurrentplaytime: function () {},
-            onstreamcompleted: function () { if (active() && !failed) closePlayer(); },
+            onstreamcompleted: function () { if (active() && !failed) report("Stream", "Forbindelsen blev afbrudt"); },
             onerror: function (eventId) {
               report("onerror", describeAvPlayError(eventId));
             },
@@ -988,7 +1277,8 @@
             }
           });
         }
-        applyQuality(avplay, channel.stream);
+        if (activeSource) applyQuality(avplay, url);
+        else applyQuality(avplay, channel.stream);
         var viewportWidth = document.documentElement.clientWidth || 1920;
         var viewportHeight = document.documentElement.clientHeight || 1080;
         var avplayScale = 1920 / viewportWidth;
@@ -1004,7 +1294,6 @@
         playerPrepareTimer = global.setTimeout(function () {
           if (!active()) return;
           report("prepareAsync", "Intet svar efter 20 sekunder");
-          ++playbackSession;
           releasePlayer();
         }, 20000);
         console.log("[AVPlay]", session, "prepareAsync");
@@ -1015,6 +1304,8 @@
             avplay.play();
             if (active() && !failed) {
               playingStream = true;
+              startedAt = Date.now();
+              remember(channel);
               findSubtitleTrack();
               setPlayerStatus("Live");
             }
@@ -1036,6 +1327,8 @@
 
   function closePlayer() {
     if (!state.playerOpen) return;
+    global.clearTimeout(retryTimer);
+    retryTimer = null;
     state.playerOpen = false;
     resetSubtitles();
     global.clearTimeout(barTimer);
@@ -1050,15 +1343,7 @@
     el.playerOverlay.setAttribute("aria-hidden", "true");
     var channelToRestore = state.currentChannel;
     state.currentChannel = null;
-    if (channelToRestore) {
-      var rows = el.sections.querySelectorAll(".channel-row");
-      for (var i = 0; i < rows.length; i++) {
-        if (rows[i].getAttribute("data-channel-name") === channelToRestore.name) {
-          rows[i].focus();
-          break;
-        }
-      }
-    }
+    if (channelToRestore && el.categoryRail) refreshAndFocus(channelToRestore);
     soundTick();
   }
 
@@ -1081,7 +1366,7 @@
     if (autoPlayTimer) global.clearTimeout(autoPlayTimer);
     autoPlayTimer = global.setTimeout(function () {
       autoPlayTimer = null;
-      if (!state.playerOpen && state.playback === "auto" && document.activeElement &&
+      if (!dialog && !heldRow && !state.playerOpen && state.playback === "auto" && document.activeElement &&
           document.activeElement.getAttribute("data-channel-name") === channel.name) {
         openPlayer(channel);
       }
@@ -1284,6 +1569,30 @@
     var isBack = key === "Escape" || key === "Backspace" || code === 10009;
     var isEnter = key === "Enter" || code === 13;
 
+    if (dialog) {
+      event.preventDefault();
+      var pos = Math.max(0, dialog.indexOf(active));
+      if (isBack) dismissMenu();
+      else if (isEnter && !event.repeat) dialog[pos].click();
+      else if (key === "ArrowDown" || key === "ArrowUp") {
+        dialog[Math.max(0, Math.min(dialog.length-1, pos + (key === "ArrowDown" ? 1 : -1)))].focus();
+      }
+      return;
+    }
+    if (isEnter && active && active._tvChannel && !state.playerOpen && el.settingsOverlay.classList.contains("hidden")) {
+      event.preventDefault();
+      if (!heldRow && !event.repeat) {
+        heldRow = active;
+        global.clearTimeout(autoPlayTimer);
+        longTimer = global.setTimeout(function () {
+          if (heldRow === active && document.activeElement === active) {
+            heldRow = null;
+            toggleFavorite(active._tvChannel);
+          }
+        }, 700);
+      }
+      return;
+    }
     if (isBack) {
       if (state.playerOpen) {
         event.preventDefault();
@@ -1309,6 +1618,21 @@
 
     if (state.playerOpen) {
       showPlayerBar();
+      if (key === "ChannelUp" || key === "ChannelDown" || code === 427 || code === 428) {
+        event.preventDefault();
+        if (!event.repeat) zap(code === 427 || key === "ChannelUp" ? 1 : -1);
+        return;
+      }
+      if (key === "MediaRewind" || key === "MediaFastForward" || code === 412 || code === 417) {
+        event.preventDefault();
+        seekLive(key === "MediaRewind" || code === 412 ? -30000 : 30000);
+        return;
+      }
+      if (key === "ArrowUp" && el.options) {
+        event.preventDefault();
+        if (!event.repeat) playerMenu();
+        return;
+      }
       if (isEnter && active === el.subtitleToggle) {
         event.preventDefault();
         if (!event.repeat) toggleSubtitles();
@@ -1366,6 +1690,11 @@
       }
     }
 
+    if (key === "ArrowRight" && active === el.countryButton) {
+      event.preventDefault();
+      focusWithScroll(el.searchFocus, el.channelScroll);
+      return;
+    }
     if (key === "ArrowRight" && active && active.classList &&
         active.classList.contains("category-tile")) {
       var categoryId = active.getAttribute("data-category");
@@ -1463,6 +1792,23 @@
     el.soundTestButton = byId("soundTestButton");
     el.epgStatus = byId("epgStatus");
     el.epgRefresh = byId("epgRefresh");
+    el.options = byId("options");
+    favorites = readList("tv-favorites");
+    recent = readList("tv-recent");
+    includeMusic = cacheRead("tv-music") !== "false";
+    var musicSwitch = byId("musicSwitch");
+    function musicUI() {
+      musicSwitch.setAttribute("aria-pressed", String(includeMusic));
+      byId("musicLabel").textContent = includeMusic ? "Til" : "Fra";
+    }
+    musicUI();
+    musicSwitch.onclick = function () {
+      includeMusic = !includeMusic;
+      cacheWrite("tv-music", String(includeMusic));
+      musicUI();
+      applyChannelFilters();
+    };
+    byId("appVersion").textContent = global.tvVersion || "Installeret version";
     el.playerOverlay = byId("playerOverlay");
     el.playerHint = byId("playerHint");
     el.subtitleToggle = byId("subtitleToggle");
@@ -1569,11 +1915,30 @@
     });
 
     document.addEventListener("keydown", handleKey);
+    global.addEventListener("blur", function () {
+      global.clearTimeout(longTimer);
+      heldRow = null;
+    });
+    document.addEventListener("keyup", function (event) {
+      if (event.key !== "Enter" && event.keyCode !== 13) return;
+      global.clearTimeout(longTimer);
+      var row = heldRow;
+      heldRow = null;
+      if (row && document.activeElement === row && !state.playerOpen && !dialog) {
+        event.preventDefault();
+        openPlayer(row._tvChannel);
+      }
+    });
     registerRemoteKeys();
+    fetchText(exportURL + "countries.json").then(function (raw) {
+      availableCountries = JSON.parse(raw);
+    }).catch(function () {});
     updateClock();
     global.setInterval(updateClock, 15000);
 
+    var savedCountry = cacheRead("tv-country");
     loadChannels().then(function () {
+      if (!countryRequest && savedCountry !== "dk" && countries[savedCountry]) chooseCountry(savedCountry);
       el.statusLine.textContent = state.allChannels.length + " kanalplaceringer · opdateret fra GitHub";
       updateCategoryFromScroll();
     }).catch(function () {
@@ -1582,6 +1947,7 @@
     });
 
     loadEPG(false);
+    global.tvStarted = true;
   }
 
   if (document.readyState === "loading") {

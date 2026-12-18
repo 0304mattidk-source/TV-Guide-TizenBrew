@@ -1,0 +1,32 @@
+name: International TV lists
+on:
+  schedule:
+    - cron: '41 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/countries.py', '.github/workflows/countries.yml']
+permissions:
+  contents: write
+concurrency: country-export
+jobs:
+  export:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if git ls-remote --exit-code origin refs/heads/countries; then
+            git fetch --depth=1 origin countries
+            git worktree add --detach export FETCH_HEAD
+          else
+            git worktree add --detach export HEAD
+            git -C export switch --orphan countries
+          fi
+          python3 scripts/countries.py
+          cd export
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- '*.json'
+          git diff --cached --quiet || (git commit -m 'Refresh IPTV Nexus country lists' && git push origin HEAD:countries)

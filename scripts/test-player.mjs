@@ -11,24 +11,25 @@ const player = {
   prepareAsync(ok, fail) { calls.push({ ok, fail, listener }); },
   play() { plays++; }
 };
-let hideBar;
+let hideBar, retry;
 const classes = new Set();
 const window = {
   webapis: { avplay: player },
   setTimeout(fn, delay) {
+    if (delay === 2000 || delay === 4500) { retry = fn; return 3; }
     if (delay === 10000) { hideBar = fn; return 2; }
     assert.equal(delay, 20000);
     timer = fn;
     return 1;
   },
-  clearTimeout(id) { if (id === 1) timer = null; if (id === 2) hideBar = null; }
+  clearTimeout(id) { if (id === 3) retry = null; if (id === 1) timer = null; if (id === 2) hideBar = null; }
 };
 const nodes = { app: { style: {} }, zoomMenu: { querySelectorAll: () => [] }, zoomValue: {} };
 const doc = { getElementById: id => nodes[id], readyState: "loading", addEventListener() {}, documentElement: {} };
 vm.runInNewContext(source.replace('  if (document.readyState', `
   state.sounds = false;
   updateClock = function () {};
-  global.test = { setZoom, updateNavSelection, parseChannelList, isVisibleChannel,
+  global.test = { groupCountry, seekLive, setZoom, updateNavSelection, parseChannelList, isVisibleChannel,
     filters(status, hide) { channelStatus = status; hideGeo = hide; },
     handleKey, state, soundTick, setAudio(ctx, buffer) { clickContext = ctx; clickBuffer = buffer; }, openPlayer: openPlayer, closePlayer: closePlayer, el: el };
   if (document.readyState`), {
@@ -191,3 +192,29 @@ for (const value of [null, "invalid", "100", "110", "125", "140", "150", "175"])
   }
 }
 console.log("Zoom and category scrolling tests passed");
+
+const sampleChannel = api.parseChannelList("A|https://one.test/a\n#backup https://two.test/b\n#always", {id:"dk"})[0];
+assert.ok(sampleChannel.always);
+let opened;
+player.open = url => { opened=url; };
+player.prepareAsync = (ok,fail) => fail("offline");
+openPlayer(sampleChannel);
+assert.equal(opened,sampleChannel.stream);
+retry();
+assert.equal(opened,"https://two.test/b");
+retry();
+assert.equal(retry,null);
+player.getStreamingProperty = () => "5000|90000";
+player.getCurrentTime = () => 18000;
+let target;
+player.seekTo = ms => {target=ms;};
+api.seekLive(-30000);
+assert.equal(target,5000);
+api.seekLive(0);
+assert.equal(target,88500);
+const grouped = api.groupCountry([{name:"A",stream:"https://test/a",group:"news"},
+  {name:"B",stream:"https://test/b",group:"news"},{name:"Bad",stream:"file:///bad"}],"se");
+assert.equal(grouped.length,1);
+assert.equal(grouped[0].channels.length,2);
+assert.equal(grouped[0].name,"Nyheder");
+console.log("Backup, retry limit, live window and country grouping passed");
