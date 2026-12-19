@@ -8,7 +8,7 @@
   let bundle, version;
   if(location.search!=='?test'){
     try{
-      const meta=await (await get(root+'tv-updates/latest.json')).json();
+      const meta=await (await get(root+'tv-updates/latest.json?v='+Math.floor(Date.now()/60000))).json();
       if(meta.format!==1||!/^[a-f0-9]{64}$/.test(meta.sha256))throw Error('Format');
       const bytes=await (await get(root+'tv-updates/'+meta.sha256+'.json')).arrayBuffer();
       const hash=await crypto.subtle.digest('SHA-256',bytes);
@@ -18,7 +18,7 @@
   }
   if(!bundle){
     bundle=await (await fetch('fallback.json')).json();
-    version='Build 69 · reserve';
+    version='Build 71 · reserve';
   }
   document.body.innerHTML=bundle.markup.replace('src="sounds/ui-click.wav"','');
   const style=document.createElement('style');

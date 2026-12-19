@@ -14,6 +14,12 @@ const wait = () => new Promise(resolve=>setTimeout(resolve,150));
  const press=key=>{for(const type of ['keydown','keyup'])doc.activeElement.dispatchEvent(new win.KeyboardEvent(type,{bubbles:true,cancelable:true,key}))};
  function check(ok,label){if(!ok)throw Error(label)}
  check(doc.querySelectorAll('.channel-row').length>2,'channel list');
+ if(win.tvVersion.includes('71')){
+   check(doc.querySelector('#homeCountry .flag-dk'),'home flag');
+   doc.querySelector('.country-tile').click();
+   check(doc.querySelector('#options .flag-se'),'country flag');
+   press('Escape');
+ }
  doc.querySelector('.channel-row').focus();
  press('ArrowDown');check(doc.activeElement===doc.querySelectorAll('.channel-row')[1],'down');
  press('ArrowLeft');check(doc.activeElement.matches('.category-tile'),'left');
