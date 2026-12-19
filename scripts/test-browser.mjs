@@ -14,16 +14,38 @@ const test = async function () {
     await wait(600);
     check(window.tvStarted, 'app startup');
     if (window.expectedUpdate) check(window.tvVersion.includes('Automatisk'), 'update activation');
-    check(q('.country-tile').textContent.includes('Danmark'), 'DK');
-    q('.country-tile').click();
-    q('#options button:nth-of-type(2)').click();
-    await wait(100);
+    if (!window.expectedUpdate) {
+      check(q('.country-tile').textContent.includes('Danmark'), 'DK');
+      check(!window.requests.includes('se.json'), 'no foreign list on DK startup');
+      q('.country-tile').click();
+      check(q('#options .flag-se'), 'Swedish flag');
+      q('#options button:nth-of-type(2)').click();
+      await wait(100);
+    } else {
+      check(!window.requests.includes('categories.json') && !window.requests.includes('dk.txt'), 'no Danish list on Swedish startup');
+    }
+    check(!window.requests.includes('kanaler.txt') && !window.requests.includes('us.json'),'no US preload');
     check(q('.country-tile').textContent.includes('Sverige'),'Switch country');
     check(q('.channel-name').textContent==='Test SE','Swedish channel');
-    check(document.querySelectorAll('.channel-row').length===2,'US music');
+    check(q('.country-tile .flag-se') && q('#homeCountry .flag-dk'),'different home and selected flag');
+    check(document.querySelectorAll('.channel-row').length===2,'SE with geo channel');
+    q('#settingsButton').click();
+    q('#geoToggle').click();
+    check(document.querySelectorAll('.channel-row').length===1,'Hide foreign geo');
+    q('#homeCountry').click();
+    q('#options .flag-se').parentNode.click();
+    check(document.querySelectorAll('.channel-row').length===2,'Allow home geo');
+    check(localStorage.getItem('tv-home-country')==='se','saved home');
+    q('#homeCountry').click();
+    q('#options .flag-dk').parentNode.click();
+    q('#musicSwitch').click();
+    await wait(100);
+    check(document.querySelectorAll('.channel-row').length===2,'US music opt-in');
     q('#musicSwitch').click();
     check(document.querySelectorAll('.channel-row').length===1,'Hide US music');
     q('#musicSwitch').click();
+    await wait(100);
+    key('Escape');
     q('.channel-row').focus();
     key('Enter');
     await wait(800);
@@ -41,6 +63,9 @@ const test = async function () {
   } catch(e) { document.body.dataset.failure=String(e); }
 };
 const mock = function () {
+  window.requests = [];
+  localStorage.clear();
+  if (window.expectedUpdate) localStorage.setItem('tv-country','se');
   window.webapis={avplay:{getState(){return "PLAYING";},stop(){},close(){},open(){},
     prepareAsync(ok){ok();},setDisplayRect(){},play(){}}};
   window.fetch = async function(url) {
@@ -48,10 +73,11 @@ const mock = function () {
     if (window.expectedUpdate && url.includes(window.expectedUpdate.sha256)) {
       return {ok:true,arrayBuffer:async()=>Uint8Array.from(atob(window.feed), ch=>ch.charCodeAt(0)).buffer};
     }
+    window.requests.push(url.split('/').pop());
     const data = {
       'categories.json':[{id:'danske',name:'Dansk',path:'dk.txt'},{id:'musik',name:'Musik',path:'music.txt'}],
-      'dk.txt':'Test DK|https://example.org/dk','music.txt':'Music|https://example.org/music',
-      'countries.json':['se'],'se.json':[{name:'Test SE',group:'news',stream:'https://example.org/se'}],
+      'dk.txt':'Test DK|https://example.org/dk','kanaler.txt':'Music|https://example.org/music',
+      'countries.json':['se'],'se.json':[{name:'Test SE',group:'news',stream:'https://example.org/se'},{name:'SE restricted',group:'news',stream:'https://example.org/geo',geo:true}],
       'epg.json':{schemaVersion:1,programsByChannel:{},channels:[]}
     }[url.split('/').pop()] || {};
     return {ok:true,text:async()=>typeof data==='string'?data:JSON.stringify(data),json:async()=>data};

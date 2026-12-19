@@ -151,6 +151,7 @@ const url = "https://example.org/live.m3u8";
 const [pinned, normal] = api.parseChannelList(
   ["Pinned|" + url, "#always", "Normal|" + url].join("\n"), { id: "musik" }
 );
+normal.origin = "us";
 for (const [status, hide, expected] of [
   [{ state: "unknown" }, false, false], [{ state: "unknown" }, true, false],
   [{ state: "ok" }, true, true], [{ state: "geo" }, false, true], [{ state: "geo" }, true, false],
@@ -162,6 +163,11 @@ for (const [status, hide, expected] of [
   assert.equal(api.isVisibleChannel(pinned), true);
   assert.equal(api.isVisibleChannel(normal), expected);
 }
+api.filters({ [url]: { state:"geo" } }, true);
+assert.equal(api.isVisibleChannel({ stream:url, origin:"dk" }), true);
+assert.equal(api.isVisibleChannel({ geo:true, origin:"se" }), false);
+assert.equal(api.isVisibleChannel({ geo:true, origin:"dk" }), true);
+assert.equal(api.isVisibleChannel({ geo:true, origin:"se", always:true }), true);
 console.log("Geo, missing status, failure threshold and #always tests passed");
 
 el.settingsOverlay = { style: {} };

@@ -148,8 +148,8 @@
     kids:"Børn", general:"Generelt", documentary:"Dokumentar", other:"Andre", education:"Uddannelse",
     religious:"Religion", business:"Erhverv", lifestyle:"Livsstil", series:"Serier", culture:"Kultur",
     weather:"Vejr", comedy:"Komedie", travel:"Rejser", animation:"Animation", science:"Videnskab" };
-  var country = "dk", foreign = [], availableCountries = [], countryRequest = 0;
-  var includeMusic = true, favorites = [], recent = [], dialog = null, returnFocus = null;
+  var country = "dk", homeCountry = "dk", musicList = null, musicRequest = 0, availableCountries = [], countryRequest = 0;
+  var includeMusic = false, favorites = [], recent = [], dialog = null, returnFocus = null;
   var retryTimer = null, longTimer = null, heldRow = null, activeSource = 0;
 
   function readList(key) {
@@ -159,11 +159,11 @@
     } catch (ignore) { return []; }
   }
 
-  var alternateSources = {};
+  var alternateSources = {}, musicSources = {};
   function sourceList(c) {
     var key = (c.epgId || "").split("@")[0];
     var urls = [c.stream];
-    (c.backups || []).concat(alternateSources[key] || []).forEach(function (url) {
+    (c.backups || []).concat((c.categoryId === "musik" || c.origin === "us" ? musicSources[key] : alternateSources[key]) || []).forEach(function (url) {
       if (/^https?:\/\//i.test(url) && urls.indexOf(url) < 0 && urls.length < 6) urls.push(url);
     });
     return urls;
@@ -215,10 +215,9 @@
   }
 
   function visibleCatalog() {
-    var lists = country === "dk" ? catalog.slice() : foreign.slice();
-    var music = catalog.filter(function (c) { return c.id === "musik"; })[0];
-    lists = lists.filter(function (c) { return c.id !== "musik"; });
-    if (includeMusic && music) {
+    var lists = catalog.slice();
+    var music = musicList;
+    if (includeMusic && music && country !== "us") {
       var seen = Object.create(null);
       lists.forEach(function (list) {
         list.channels.forEach(function (c) { seen[channelKey(c)] = true; });
@@ -240,6 +239,7 @@
         lists.push(map[group]);
       }
       row.backups = (row.backups || []).filter(function (url) { return /^https:\/\//.test(url); });
+      row.origin = code;
       row.categoryId = map[group].id;
       row.categoryName = label;
       if (!/^https:\/\//.test(row.logo)) row.logo = "";
@@ -248,29 +248,88 @@
     return lists.sort(function (a,b) { return a.name.localeCompare(b.name); });
   }
 
-  function chooseCountry(code) {
+  function optionalMap(file) {
+    return fetchText(exportURL + file).then(JSON.parse).catch(function () { return {}; });
+  }
+
+  function loadMusic() {
+    var request = ++musicRequest;
+    musicList = null;
+    musicSources = {};
+    if (!includeMusic || country === "us") return;
+    var category = { id:"musik", name:"Musik · USA" };
+    Promise.all([fetchText(CHANNEL_REPO + "kategorier/musik/kanaler.txt"), optionalMap("us-sources.json")])
+      .then(function (parts) {
+        if (request !== musicRequest) return;
+        category.channels = parseChannelList(parts[0], category);
+        category.channels.forEach(function (row) { row.origin = "us"; });
+        musicSources = parts[1];
+        musicList = category;
+        if (!state.playerOpen) {
+          var focused = document.activeElement;
+          if (focused && focused._tvChannel) refreshAndFocus(focused._tvChannel);
+          else {
+            var wasCountry = focused === el.countryButton;
+            applyChannelFilters();
+            if (wasCountry) el.countryButton.focus();
+          }
+        }
+      }).catch(function () {
+        if (request === musicRequest) showToast("Musiklisten kunne ikke hentes.");
+      });
+  }
+
+  function chooseCountry(code, initial) {
+    if (!Object.prototype.hasOwnProperty.call(countries, code)) return;
     var request = ++countryRequest;
-    function select(lists) {
-      if (request !== countryRequest) return;
-      if (code !== "dk" && !lists.length) throw Error("empty");
+    function select(data, cached) {
+      if (request !== countryRequest || state.playerOpen) return;
+      if (!data.categories.length) throw Error("empty");
       country = code;
-      foreign = lists;
+      if (code === "dk" && !state.epg) loadEPG(false);
+      if (code !== "dk") {
+        state.epg = null;
+        el.epgStatus.textContent = "Den danske programguide hentes kun i Danmark.";
+      }
+      catalog = data.categories;
+      channelStatus = data.status || {};
+      alternateSources = data.sources || {};
       cacheWrite("tv-country", country);
       state.selectedCategory = null;
       el.searchInput.value = "";
       el.channelScroll.scrollTop = 0;
+      if (!includeMusic || code === "us") {
+        ++musicRequest;
+        musicList = null;
+        musicSources = {};
+      }
       applyChannelFilters();
-      if (!state.playerOpen && !dialog && el.settingsOverlay.classList.contains("hidden")) {
+      if (includeMusic && !musicList && code !== "us") loadMusic();
+      if (!initial && !dialog && el.settingsOverlay.classList.contains("hidden")) {
         focusWithScroll(el.countryButton, el.categoryRail);
       }
+      if (cached) showToast("Viser senest gemte liste for " + countries[code]);
     }
-    if (code === "dk") { select([]); return; }
-    showToast("Henter kanaler fra " + countries[code] + "…");
-    fetchText(exportURL + code + ".json").then(function (raw) {
-      if (state.playerOpen) return;
-      select(groupCountry(JSON.parse(raw), code));
+    if (!initial) showToast("Henter kanaler fra " + countries[code] + "…");
+    var job = code === "dk" ? loadDanish() : fetchText(exportURL + code + ".json").then(function (raw) {
+      return {categories:groupCountry(JSON.parse(raw), code)};
+    });
+    return job.then(function (data) {
+      if (request !== countryRequest || state.playerOpen) return;
+      select(data, false);
+      cacheWrite(CHANNEL_CACHE_KEY, JSON.stringify({code:code, data:data}));
     }).catch(function () {
-      if (request === countryRequest) showToast("Landet kunne ikke hentes. Beholder den aktuelle liste.");
+      if (request !== countryRequest || state.playerOpen) return;
+      try {
+        var saved = JSON.parse(cacheRead(CHANNEL_CACHE_KEY) || "null");
+        if (saved && saved.code === code && saved.data.categories.length) return select(saved.data, true);
+      } catch (ignore) {}
+      if (!catalog.length) {
+        country = code;
+        applyChannelFilters();
+        el.statusLine.textContent = "Vælg et land for at prøve igen.";
+      }
+      showToast("Kanalerne for " + countries[code] + " kunne ikke hentes.");
     });
   }
 
@@ -303,6 +362,7 @@
     if (description) add("p", description);
     items.concat([["Tilbage"]]).forEach(function (item) {
       var button = add("button", item[0]);
+      if (item[2]) addFlag(button, item[2]);
       button.onclick = function () {
         dismissMenu();
         if (item[1]) item[1]();
@@ -314,10 +374,36 @@
     dialog[0].focus();
   }
 
-  function countryMenu() {
-    menu("Vælg land", "Kanaler fra IPTV Nexus og din danske kanalliste", Object.keys(countries)
+  function addFlag(button, code) {
+    var flag = document.createElement("span");
+    flag.className = "country-flag flag-" + code;
+    flag.setAttribute("aria-hidden", "true");
+    button.classList.add("with-flag");
+    button.appendChild(flag);
+  }
+
+  function drawHome() {
+    var button = byId("homeCountry");
+    button.textContent = countries[homeCountry];
+    addFlag(button, homeCountry);
+  }
+
+  function countryMenu(home) {
+    var setting = home === true;
+    var selected = setting ? homeCountry : country;
+    menu(setting ? "Vælg hjemland" : "Vælg land", setting ?
+      "Hjemlandet bestemmer, hvilke geoblokerede kanaler der altid vises." :
+      "Kanaler fra IPTV Nexus og din danske kanalliste", Object.keys(countries)
       .filter(function (code) { return code === "dk" || !availableCountries.length || availableCountries.indexOf(code) >= 0; })
-      .map(function (code) { return [(country === code ? "✓  " : "") + countries[code], function () { chooseCountry(code); }]; }));
+      .map(function (code) {
+        return [(selected === code ? "✓  " : "") + countries[code], function () {
+          if (!setting) return chooseCountry(code);
+          homeCountry = code;
+          cacheWrite("tv-home-country", code);
+          drawHome();
+          applyChannelFilters();
+        }, code];
+      }));
   }
 
   function extra(track) {
@@ -452,9 +538,12 @@
 
   function isVisibleChannel(channel) {
     var item = channelStatus[channel.stream];
-    if (channel.always || !item) return true;
-    if (item.state === "unknown") return false;
-    if (item.state === "geo") return !hideGeo;
+    if (channel.always) return true;
+    if (item && item.state === "unknown") return false;
+    if (channel.geo || (item && item.state === "geo")) {
+      return !hideGeo || (channel.origin || country) === homeCountry;
+    }
+    if (!item) return true;
     return !(item.state === "dead" && item.failures >= 3);
   }
 
@@ -474,48 +563,21 @@
     renderGuide();
   }
 
-  function loadChannels() {
-    var cached = cacheRead(CHANNEL_CACHE_KEY);
-    if (cached) {
-      try {
-        var saved = JSON.parse(cached);
-        if (saved && saved.categories && saved.categories.length) {
-          catalog = saved.categories;
-          channelStatus = saved.status || {};
-          applyChannelFilters();
-        }
-      } catch (error) {}
-    }
-
+  function loadDanish() {
     return fetchText(CHANNEL_REPO + "categories.json").then(function (raw) {
-      var categories = JSON.parse(raw);
-      if (!Array.isArray(categories) || !categories.length) throw new Error("Kategorilisten er tom.");
-      var jobs = [fetchText(CHANNEL_REPO + "status.json").then(function (body) {
-        return JSON.parse(body) || {};
-      }).catch(function () { return {}; })];
+      var categories = JSON.parse(raw).filter(function (category) { return category.id !== "musik"; });
+      var jobs = [fetchText(CHANNEL_REPO + "status.json").then(JSON.parse).catch(function () { return {}; }),
+        optionalMap("dk-sources.json")];
       categories.forEach(function (category) {
         jobs.push(fetchText(CHANNEL_REPO + category.path).then(function (text) {
           category.channels = parseChannelList(text, category);
+          category.channels.forEach(function (row) { row.origin = "dk"; });
           return category;
         }));
       });
       return Promise.all(jobs);
     }).then(function (results) {
-      channelStatus = results.shift();
-      catalog = results;
-      cacheWrite(CHANNEL_CACHE_KEY, JSON.stringify({
-        savedAt: Date.now(),
-        categories: catalog,
-        status: channelStatus
-      }));
-      applyChannelFilters();
-      return state.categories;
-    }).catch(function () {
-      if (state.categories.length) {
-        showToast("Kanallisten kunne ikke opdateres. Viser gemte data.");
-        return state.categories;
-      }
-      throw new Error("Kanallisten kunne ikke hentes.");
+      return {status:results[0], sources:results[1], categories:results.slice(2)};
     });
   }
 
@@ -849,6 +911,7 @@
     el.countryButton = document.createElement("button");
     el.countryButton.className = "settings-tile country-tile";
     el.countryButton.textContent = "Land · " + countries[country] + "  ⌄";
+    addFlag(el.countryButton, country);
     el.countryButton.onclick = countryMenu;
     el.categoryRail.appendChild(el.countryButton);
     el.sections.innerHTML = "";
@@ -938,7 +1001,7 @@
   function updateGuideStatus() {
     var total = state.allChannels.length;
     el.statusLine.textContent = total + " kanalplaceringer · " +
-      (state.epg ? ((state.epg.channels || []).length + " med programdata") : "EPG indlæses");
+      (state.epg ? ((state.epg.channels || []).length + " med programdata") : (country === "dk" ? "EPG indlæses" : countries[country]));
     el.guideMeta.textContent = "PROGRAMMER · 2 TIMER";
   }
 
@@ -1043,6 +1106,7 @@
   }
 
   function loadEPG(force) {
+    if (country !== "dk") return Promise.resolve(null);
     if (!global.TVGuideEPG) {
       el.epgStatus.textContent = "EPG-modulet kunne ikke indlæses";
       return Promise.resolve(null);
@@ -1052,6 +1116,7 @@
     }
     el.epgStatus.textContent = "Henter programdata…";
     return global.TVGuideEPG.load({ cacheTtlMs: 6 * 60 * 60 * 1000 }).then(function (data) {
+      if (country !== "dk") return null;
       state.epg = data;
       var count = (data.channels || []).length;
       el.epgStatus.textContent = count + " kanaler med programdata · " + formatTime(data.updatedAt);
@@ -1831,7 +1896,11 @@
     el.options = byId("options");
     favorites = readList("tv-favorites");
     recent = readList("tv-recent");
-    includeMusic = cacheRead("tv-music") !== "false";
+    var savedHome = cacheRead("tv-home-country");
+    if (Object.prototype.hasOwnProperty.call(countries, savedHome)) homeCountry = savedHome;
+    drawHome();
+    byId("homeCountry").onclick = function () { countryMenu(true); };
+    includeMusic = cacheRead("tv-music") === "true";
     var musicSwitch = byId("musicSwitch");
     function musicUI() {
       musicSwitch.setAttribute("aria-pressed", String(includeMusic));
@@ -1842,6 +1911,7 @@
       includeMusic = !includeMusic;
       cacheWrite("tv-music", String(includeMusic));
       musicUI();
+      loadMusic();
       applyChannelFilters();
     };
     byId("appVersion").textContent = global.tvVersion || "Installeret version";
@@ -1966,9 +2036,6 @@
       }
     });
     registerRemoteKeys();
-    fetchText(exportURL + "sources.json").then(function (raw) {
-      alternateSources = JSON.parse(raw) || {};
-    }).catch(function () {});
     fetchText(exportURL + "countries.json").then(function (raw) {
       availableCountries = JSON.parse(raw);
     }).catch(function () {});
@@ -1976,16 +2043,7 @@
     global.setInterval(updateClock, 15000);
 
     var savedCountry = cacheRead("tv-country");
-    loadChannels().then(function () {
-      if (!countryRequest && savedCountry !== "dk" && countries[savedCountry]) chooseCountry(savedCountry);
-      el.statusLine.textContent = state.allChannels.length + " kanalplaceringer · opdateret fra GitHub";
-      updateCategoryFromScroll();
-    }).catch(function () {
-      el.statusLine.textContent = "Kanallisten kunne ikke hentes";
-      showToast("Kanallisten fra GitHub kunne ikke indlæses.");
-    });
-
-    loadEPG(false);
+    chooseCountry(Object.prototype.hasOwnProperty.call(countries, savedCountry) ? savedCountry : "dk", true);
     global.tvStarted = true;
   }
 

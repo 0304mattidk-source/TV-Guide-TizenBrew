@@ -15,18 +15,24 @@ def convert(channels):
     for c in channels:
         if c.get('is_nsfw') or not c.get('name') or not c.get('id'):
             continue
-        choices = []
+        choices, regional = [], []
         for s in c.get('streams') or []:
             url = s.get('url') or ''
             status = (s.get('health') or {}).get('status')
-            if status != 'online' or s.get('referrer') or s.get('user_agent'):
+            if s.get('referrer') or s.get('user_agent'):
+                continue
+            restricted = status in ('blocked', 'geo_blocked', 'geoblocked', 'regional') or s.get('geo_blocked') is True or c.get('availability') == 'regional'
+            if status != 'online' and not restricted:
                 continue
             if url.startswith('https://') and urlsplit(url).hostname and url not in choices:
-                choices.append(url)
+                (regional if restricted else choices).append(url)
+        geo = not choices and bool(regional)
+        if geo:
+            choices = regional
         if choices:
             result.append(dict(name=c['name'], epgId=c['id'], logo=c.get('logo') or '',
                                group=(c.get('categories') or ['other'])[0],
-                               stream=choices[0], backups=choices[1:5]))
+                               stream=choices[0], backups=choices[1:5], geo=geo))
     return result
 
 
@@ -54,11 +60,14 @@ if __name__ == '__main__':
         list(pool.map(update, COUNTRIES + ['dk']))
     sources = {}
     for code in ('us', 'dk'):
+        local = {}
         path = ROOT / (code+'.json')
         if path.exists():
             for row in json.loads(path.read_text()):
                 if code == 'dk' or row['group'] == 'music':
-                    sources[row['epgId']] = [row['stream']] + row['backups']
+                    local[row['epgId']] = [row['stream']] + row['backups']
+        sources.update(local)
+        (ROOT / (code+'-sources.json')).write_text(json.dumps(local))
     (ROOT / 'sources.json').write_text(json.dumps(sources))
     available = [code for code in COUNTRIES if (ROOT / (code+'.json')).exists()]
     if not available:

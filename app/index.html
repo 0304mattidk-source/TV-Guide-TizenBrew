@@ -160,8 +160,15 @@
     <div class="settings-section-label section-spaced">Kanaler</div>
     <div class="settings-option-row">
       <div class="settings-option-copy">
-        <div class="settings-option-title" id="geoTitle">Skjul geoblokerede kanaler</div>
-        <div class="settings-option-desc">GitHub tester fra udlandet. Kanalerne kan virke i Danmark.</div>
+        <div class="settings-option-title">Hjemland</div>
+        <div class="settings-option-desc">Dit hjemland ændres ikke, når du bladrer mellem lande.</div>
+      </div>
+      <button type="button" class="dropdown-trigger home-country" id="homeCountry" aria-haspopup="dialog"></button>
+    </div>
+    <div class="settings-option-row">
+      <div class="settings-option-copy">
+        <div class="settings-option-title" id="geoTitle">Skjul geoblokerede uden for hjemlandet</div>
+        <div class="settings-option-desc">Geoblokerede kanaler fra dit hjemland vises stadig.</div>
       </div>
       <button type="button" class="sound-toggle" id="geoToggle" aria-labelledby="geoTitle" aria-pressed="false">
         <span class="sound-toggle-track"><span class="sound-toggle-thumb"></span></span>
@@ -174,9 +181,9 @@
         <div class="settings-option-title">Amerikansk musik i alle lande</div>
         <div class="settings-option-desc">Vis også den amerikanske musikliste uden for USA.</div>
       </div>
-      <button type="button" class="sound-toggle" id="musicSwitch" aria-label="Amerikansk musik" aria-pressed="true">
+      <button type="button" class="sound-toggle" id="musicSwitch" aria-label="Amerikansk musik" aria-pressed="false">
         <span class="sound-toggle-track"><span class="sound-toggle-thumb"></span></span>
-        <span class="sound-toggle-label" id="musicLabel">Til</span>
+        <span class="sound-toggle-label" id="musicLabel">Fra</span>
       </button>
     </div>
     <div class="settings-saved" id="appVersion"></div>
