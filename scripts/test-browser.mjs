@@ -27,6 +27,9 @@ const test = async function () {
     check(!window.requests.includes('kanaler.txt') && !window.requests.includes('us.json'),'no US preload');
     check(q('.country-tile').textContent.includes('Sverige'),'Switch country');
     check(q('.channel-name').textContent==='Test SE','Swedish channel');
+    check(q('.program-title')?.textContent==='Nyheder SE','Swedish EPG');
+    check(!window.requests.includes('epg-music.json') && !window.requests.includes('epg-us.json'),'no US EPG preload');
+    if (window.expectedUpdate) check(!window.requests.includes('epg-dk.json'),'no DK EPG preload');
     check(q('.country-tile .flag-se') && q('#homeCountry .flag-dk'),'different home and selected flag');
     check(document.querySelectorAll('.channel-row').length===2,'SE with geo channel');
     q('#settingsButton').click();
@@ -41,6 +44,7 @@ const test = async function () {
     q('#musicSwitch').click();
     await wait(100);
     check(document.querySelectorAll('.channel-row').length===2,'US music opt-in');
+    check(document.body.textContent.includes('Koncert USA'),'US music guide');
     q('#musicSwitch').click();
     check(document.querySelectorAll('.channel-row').length===1,'Hide US music');
     q('#musicSwitch').click();
@@ -76,8 +80,10 @@ const mock = function () {
     window.requests.push(url.split('/').pop());
     const data = {
       'categories.json':[{id:'danske',name:'Dansk',path:'dk.txt'},{id:'musik',name:'Musik',path:'music.txt'}],
-      'dk.txt':'Test DK|https://example.org/dk','kanaler.txt':'Music|https://example.org/music',
-      'countries.json':['se'],'se.json':[{name:'Test SE',group:'news',stream:'https://example.org/se'},{name:'SE restricted',group:'news',stream:'https://example.org/geo',geo:true}],
+      'dk.txt':'Test DK|https://example.org/dk','kanaler.txt':'Music|https://example.org/music||music.us',
+      'countries.json':['se'],'se.json':[{name:'Test SE',epgId:'test.se',group:'news',stream:'https://example.org/se'},{name:'SE restricted',group:'news',stream:'https://example.org/geo',geo:true}],
+      'epg-se.json':{schemaVersion:2,updatedAt:Date.now(),until:Date.now()+32400000,programsByChannel:{'test.se':[[Date.now()-60000,Date.now()+60000,'Nyheder SE']]}},
+      'epg-music.json':{schemaVersion:2,updatedAt:Date.now(),until:Date.now()+32400000,programsByChannel:{'music.us':[[Date.now()-60000,Date.now()+60000,'Koncert USA']]}},
       'epg.json':{schemaVersion:1,programsByChannel:{},channels:[]}
     }[url.split('/').pop()] || {};
     return {ok:true,text:async()=>typeof data==='string'?data:JSON.stringify(data),json:async()=>data};

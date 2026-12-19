@@ -3,7 +3,7 @@
 
   var CHANNEL_REPO = "https://raw.githubusercontent.com/0304mattidk-source/kanal-liste-iptv/main/";
   var CHANNEL_CACHE_KEY = "tv-guide-channels-cache-v2";
-  var EPG_CACHE_KEY = "tv-guide-epg-cache-v1";
+  var guideRequest = 0, guideRefresh = 0;
   var zoomScale = 1;
   var ZOOM_KEY = "tv-guide-zoom-v1";
   var GEO_KEY = "tv-guide-hide-geo";
@@ -286,11 +286,7 @@
       if (request !== countryRequest || state.playerOpen) return;
       if (!data.categories.length) throw Error("empty");
       country = code;
-      if (code === "dk" && !state.epg) loadEPG(false);
-      if (code !== "dk") {
-        state.epg = null;
-        el.epgStatus.textContent = "Den danske programguide hentes kun i Danmark.";
-      }
+      state.epg = null;
       catalog = data.categories;
       channelStatus = data.status || {};
       alternateSources = data.sources || {};
@@ -305,6 +301,7 @@
       }
       applyChannelFilters();
       if (includeMusic && !musicList && code !== "us") loadMusic();
+      loadEPG(false);
       if (!initial && !dialog && el.settingsOverlay.classList.contains("hidden")) {
         focusWithScroll(el.countryButton, el.categoryRail);
       }
@@ -637,8 +634,9 @@
     var shown = [];
 
     for (var i = 0; i < programs.length; i++) {
-      var start = Date.parse(programs[i].start);
-      var stop = Date.parse(programs[i].stop);
+      var start = programs[i][0];
+      if (start >= endWindow) break;
+      var stop = programs[i][1];
       if (!isFinite(start) || !isFinite(stop)) continue;
       if (stop > startWindow && start < endWindow) {
         shown.push({ item: programs[i], start: start, stop: stop });
@@ -665,7 +663,7 @@
 
       var title = document.createElement("div");
       title.className = "program-title";
-      title.textContent = entry.item.title || "Program";
+      title.textContent = entry.item[2] || "Program";
       var time = document.createElement("div");
       time.className = "program-time";
       time.textContent = formatTime(new Date(clippedStart));
@@ -1001,7 +999,7 @@
   function updateGuideStatus() {
     var total = state.allChannels.length;
     el.statusLine.textContent = total + " kanalplaceringer · " +
-      (state.epg ? ((state.epg.channels || []).length + " med programdata") : (country === "dk" ? "EPG indlæses" : countries[country]));
+      (state.epg ? ((state.epg.channels || []).length + " med programdata") : countries[country]);
     el.guideMeta.textContent = "PROGRAMMER · 2 TIMER";
   }
 
@@ -1106,27 +1104,25 @@
   }
 
   function loadEPG(force) {
-    if (country !== "dk") return Promise.resolve(null);
-    if (!global.TVGuideEPG) {
-      el.epgStatus.textContent = "EPG-modulet kunne ikke indlæses";
-      return Promise.resolve(null);
-    }
-    if (force) {
-      try { global.localStorage.removeItem(EPG_CACHE_KEY); } catch (error) {}
-    }
+    if (!global.TVGuideEPG) return Promise.resolve(null);
+    var request = ++guideRequest;
+    guideRefresh = Date.now() + 3600000;
     el.epgStatus.textContent = "Henter programdata…";
-    return global.TVGuideEPG.load({ cacheTtlMs: 6 * 60 * 60 * 1000 }).then(function (data) {
-      if (country !== "dk") return null;
+    return global.TVGuideEPG.load({country:country, music:includeMusic, force:force}).then(function (data) {
+      if (request !== guideRequest) return null;
       state.epg = data;
-      var count = (data.channels || []).length;
-      el.epgStatus.textContent = count + " kanaler med programdata · " + formatTime(data.updatedAt);
-      if (!state.playerOpen) refreshProgramRows();
+      var count = data.channels.length;
+      el.epgStatus.textContent = countries[country] + " · " + count + " kanaler med programdata · " + formatTime(data.updatedAt);
+      if (!state.playerOpen) refreshProgramRows(true);
       else lastTimelineMinute = -1;
       updateGuideStatus();
       return data;
     }).catch(function () {
-      el.epgStatus.textContent = "Programdata kan ikke hentes lige nu";
-      showToast("EPG kunne ikke hentes. Prøv igen senere.");
+      if (request !== guideRequest) return null;
+      guideRefresh = Date.now() + 15 * 60000;
+      el.epgStatus.textContent = "Ingen programdata tilgængelige for " + countries[country];
+      updateGuideStatus();
+      if (force) showToast(el.epgStatus.textContent);
       return null;
     });
   }
@@ -1827,11 +1823,12 @@
     if (key === "MediaStop" || code === 413) closePlayer();
   }
 
-  function refreshProgramRows() {
+  function refreshProgramRows(force) {
     var rows = channelRows;
     for (var i = 0; i < rows.length; i++) {
       var channel = rows[i]._tvChannel;
       if (!channel || !rows[i].firstChild) continue;
+      if (!force && (!state.epg || !state.epg.programsByChannel[channel.epgId])) continue;
       var track = rows[i].querySelector(".program-track");
       if (track) {
         track.innerHTML = "";
@@ -1851,6 +1848,7 @@
   function updateClock() {
     if (state.playerOpen) return;
     var now = new Date();
+    if (guideRefresh && now.getTime() >= guideRefresh) loadEPG(false);
     el.clockTime.textContent = formatTime(now);
     el.clockDate.textContent = formatDate(now);
     var minute = now.getHours() * 60 + now.getMinutes();
@@ -1913,6 +1911,7 @@
       musicUI();
       loadMusic();
       applyChannelFilters();
+      loadEPG(false);
     };
     byId("appVersion").textContent = global.tvVersion || "Installeret version";
     el.playerOverlay = byId("playerOverlay");

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/countries.py', '.github/workflows/countries.yml']
+    paths: ['scripts/countries.py', 'scripts/guide-export.py', '.github/workflows/countries.yml']
 permissions:
   contents: write
 concurrency: country-export
@@ -25,6 +25,8 @@ jobs:
             git -C export switch --orphan countries
           fi
           python3 scripts/countries.py
+          git clone --depth 1 https://github.com/0304mattidk-source/kanal-liste-iptv.git .tmp/channels
+          python3 scripts/guide-export.py
           cd export
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
