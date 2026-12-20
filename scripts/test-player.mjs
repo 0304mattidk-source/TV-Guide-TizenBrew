@@ -28,6 +28,8 @@ const nodes = { app: { style: {} }, zoomMenu: { querySelectorAll: () => [] }, zo
 const doc = { getElementById: id => nodes[id], readyState: "loading", addEventListener() {}, documentElement: {} };
 vm.runInNewContext(source.replace('  if (document.readyState', `
   state.sounds = false;
+  menu = function (title, description, items) { global.items = items; };
+  showToast = function (message) { global.toast = message; };
   updateClock = function () {};
   global.test = { groupCountry, seekLive, setZoom, updateNavSelection, parseChannelList, isVisibleChannel,
     filters(status, hide) { channelStatus = status; hideGeo = hide; },
@@ -37,12 +39,7 @@ vm.runInNewContext(source.replace('  if (document.readyState', `
 });
 const { openPlayer, closePlayer, el } = window.test;
 Object.assign(el, {
-  playerHint: {},
-  subtitleToggle: {
-    classList: { toggle(name, value) { el.subtitleToggle.hidden = value; } },
-    focus() { doc.activeElement = this; }, blur() { doc.activeElement = null; },
-    setAttribute(name, value) { this[name] = value; }
-  },
+  options: {style:{}},
   playerTitle: {}, playerLogo: {}, playerStatus: {},
   playerOverlay: { classList: { add(name) { classes.add(name); }, remove(name) { classes.delete(name); } }, setAttribute() {} },
   sections: { querySelectorAll: () => [] }
@@ -86,37 +83,37 @@ assert.ok(!classes.has("bar-hidden"));
 assert.equal(plays, 1);
 assert.equal(el.playerStatus.textContent, "Live");
 assert.equal(timer, null);
-assert.equal(el.subtitleToggle.hidden, true);
+function subtitleOption() {
+  press("ArrowUp");
+  return window.items.find(item => item[0].startsWith("Undertekster"));
+}
 const silent = [];
 const selected = [];
 player.setSilentSubtitle = value => silent.push(value);
 player.setSelectTrack = (type, index) => selected.push([type, index]);
 player.getTotalTrackInfo = () => [{ type: "AUDIO", index: 1 }, { type: "TEXT", index: 7 }];
 const press = key => window.test.handleKey({ key, preventDefault() {} });
+const previousMenu = window.items;
 press("ArrowRight");
-assert.equal(el.subtitleToggle.hidden, false);
-assert.equal(el.subtitleToggle["aria-pressed"], "false");
-press("Enter");
+assert.equal(window.items, previousMenu);
+assert.equal(subtitleOption()[0], "Undertekster · Fra");
+subtitleOption()[1]();
 assert.deepEqual(selected, [["TEXT", 7]]);
 assert.equal(silent.at(-1), false);
-assert.equal(el.subtitleToggle["aria-pressed"], "true");
-press("Enter");
+assert.equal(subtitleOption()[0], "Undertekster · Til");
+subtitleOption()[1]();
 assert.equal(silent.at(-1), true);
-press("Enter");
+subtitleOption()[1]();
 hideBar();
-assert.equal(doc.activeElement, null);
-assert.equal(el.subtitleToggle["aria-pressed"], "true");
+assert.ok(classes.has("bar-hidden"));
 open("New channel");
 calls.at(-1).ok();
 assert.equal(silent.at(-1), true);
-assert.equal(el.subtitleToggle["aria-pressed"], "false");
-press("ArrowRight");
-press("ArrowLeft");
-assert.equal(doc.activeElement, null);
+assert.equal(subtitleOption()[0], "Undertekster · Fra");
 player.getTotalTrackInfo = () => [];
 open("No subtitles");
 calls.at(-1).ok();
-assert.equal(el.subtitleToggle.hidden, true);
+assert.equal(subtitleOption(), undefined);
 assert.equal(el.playerStatus.textContent, "Live");
 console.log("Subtitle discovery, OK, auto-hide and channel reset passed");
 player.prepareAsync = () => { throw Error("sync failure"); };

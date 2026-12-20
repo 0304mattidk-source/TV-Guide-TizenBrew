@@ -92,8 +92,7 @@ Det opretter `release/TV-Guide-Tizen.wgt`. WGT er et ZIP-baseret Tizen Web App-f
 | **OK / Enter** | Vælg kanal, kategori, søgning eller indstilling. Under afspilning pauser eller genoptager OK |
 | **OK (hold 0,7 s)** | Tilføj eller fjern favorit |
 | **CH+ / CH−** | Skift kanal |
-| **Højre** | Vælg undertekster |
-| **Pil op** | Åbn kanalmenu med programoplysninger, lydspor, streamdata, spoling og reservekilder |
+| **Pil op** | Åbn kanalmenu med programoplysninger, lydspor, undertekster (hvis tilgængelige), streamdata, spoling og reservekilder |
 | **Play / Pause** | Pause eller genoptag, hvor streamen understøtter det |
 | **Back / Return** | Luk afspiller eller indstillinger |
 

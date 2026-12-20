@@ -466,6 +466,7 @@
   }
 
   function playerMenu() {
+    findSubtitleTrack();
     var c = state.currentChannel;
     var items = [
       [favorites.indexOf(channelKey(c)) < 0 ? "☆  Føj til favoritter" : "★  Fjern fra favoritter", function () { toggleFavorite(c); }],
@@ -476,6 +477,9 @@
       ["Til live", function () { seekLive(0); }],
       ["Genstart afspilning", function () { openPlayer(c); }]
     ];
+    if (subtitleTrack !== null) {
+      items.splice(3, 0, ["Undertekster · " + (subtitlesOn ? "Til" : "Fra"), toggleSubtitles]);
+    }
     var sources = sourceList(c);
     if (sources.length > 1) items.push(["Skift kilde · " + (activeSource+1) + "/" + sources.length, function () {
       menu("Vælg kilde", "Valget huskes på dette TV.", sources.map(function (url, index) {
@@ -694,8 +698,10 @@
     var start = Math.max(0, index - 13);
     var end = Math.min(rows.length, index + 14);
     for (var j = start; j < end; j++) {
+      if (rows[j]._logoChecked) continue;
       fillRow(rows[j], rows[j]._tvChannel);
       loadChannelLogo(rows[j].querySelector(".logo-image"));
+      rows[j]._logoChecked = true;
     }
   }
 
@@ -709,7 +715,7 @@
     button._guideIndex = channelRows.length;
     channelRows.push(button);
 
-    if (state.allChannels.length < 300 || button._guideIndex < 16) fillRow(button, channel);
+    if (button._guideIndex < 14) fillRow(button, channel);
     bindRow(button, channel);
     return button;
   }
@@ -831,7 +837,7 @@
   // of the channel list, even when the user scrolls without clicking a tile.
   function updateCategoryFromScroll() {
     if (!el.channelScroll || !el.sections) return;
-    if (channelRows.length >= 300) {
+    if (channelRows.length > 14) {
       var low = 0, high = channelRows.length - 1;
       var top = el.channelScroll.getBoundingClientRect().top;
       while (low < high) {
@@ -888,10 +894,7 @@
     settingsButton.type = "button";
     settingsButton.id = "settingsButton";
     settingsButton.className = "settings-tile";
-    settingsButton.innerHTML =
-      '<span class="settings-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.7 2.94-.08-.02a1.7 1.7 0 0 0-1.75.62l-.05.07h-3.4l-.05-.07a1.7 1.7 0 0 0-1.75-.62l-.08.02-1.7-2.94.06-.06A1.7 1.7 0 0 0 9.6 15l-.08-.04v-3.4l.08-.04a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.7-2.94.08.02a1.7 1.7 0 0 0 1.75-.62l.05-.07h3.4l.05.07a1.7 1.7 0 0 0 1.75.62l.08-.02 1.7 2.94-.06.06A1.7 1.7 0 0 0 19.4 11.5l.08.04v3.4z" transform="translate(-2 -2)"></path></svg></span>' +
-      '<span class="settings-text"><span class="settings-name">Indstillinger</span>' +
-      '<span class="settings-sub">Video, afspilning og lyd</span></span>';
+    settingsButton.innerHTML = '<span class="settings-name">Indstillinger</span>';
     settingsButton.addEventListener("focus", function () {
       soundTick();
     });
@@ -908,7 +911,11 @@
     el.categoryRail.innerHTML = "";
     el.countryButton = document.createElement("button");
     el.countryButton.className = "settings-tile country-tile";
-    el.countryButton.textContent = "Land · " + countries[country] + "  ⌄";
+    el.countryButton.textContent = "Land · " + countries[country];
+    var arrow = document.createElement("span");
+    arrow.className = "country-chevron";
+    arrow.setAttribute("aria-hidden", "true");
+    el.countryButton.appendChild(arrow);
     addFlag(el.countryButton, country);
     el.countryButton.onclick = countryMenu;
     el.categoryRail.appendChild(el.countryButton);
@@ -1206,23 +1213,10 @@
     } catch (error) {}
   }
 
-  function drawSubtitleButton() {
-    var button = el.subtitleToggle;
-    if (subtitleTrack === null && document.activeElement === button) button.blur();
-    button.classList.toggle("hidden", subtitleTrack === null);
-    button.setAttribute("aria-pressed", String(subtitlesOn));
-    button.textContent = "Undertekster · " + (subtitlesOn ? "Til" : "Fra");
-    var action = document.activeElement === button ?
-      "← Afspilning   OK · Skift undertekster" :
-      (subtitleTrack === null ? "" : "→ Undertekster   ") + "OK · Afspil/pause";
-    el.playerHint.textContent = "↑ Menu   ·   CH ±   ·   " + action;
-  }
-
   function resetSubtitles() {
     playingStream = false;
     subtitleTrack = null;
     subtitlesOn = false;
-    drawSubtitleButton();
   }
 
   function findSubtitleTrack() {
@@ -1234,7 +1228,6 @@
         if (tracks[i].type !== "TEXT") continue;
         avplay.setSilentSubtitle(true);
         subtitleTrack = tracks[i];
-        drawSubtitleButton();
         return;
       }
     } catch (error) { console.warn("[AVPlay] Undertekster", describeAvPlayError(error)); }
@@ -1250,7 +1243,7 @@
       // Samsung's silent mode hides native subtitles when true.
       avplay.setSilentSubtitle(subtitlesOn);
       subtitlesOn = !subtitlesOn;
-      drawSubtitleButton();
+      showToast("Undertekster · " + (subtitlesOn ? "Til" : "Fra"));
     } catch (error) {
       showToast("Kunne ikke skifte undertekster på denne kanal.");
       console.warn("[AVPlay] Undertekster", describeAvPlayError(error));
@@ -1263,7 +1256,6 @@
     el.playerOverlay.classList.remove("bar-hidden");
     barTimer = global.setTimeout(function () {
       barTimer = null;
-      if (document.activeElement === el.subtitleToggle) el.subtitleToggle.blur();
       el.playerOverlay.classList.add("bar-hidden");
     }, 10000);
   }
@@ -1730,18 +1722,11 @@
         if (!event.repeat) playerMenu();
         return;
       }
-      if (isEnter && active === el.subtitleToggle) {
-        event.preventDefault();
-        if (!event.repeat) toggleSubtitles();
-      } else if (isEnter || key === "MediaPlayPause" || code === 10252 || key === " ") {
+      if (isEnter || key === "MediaPlayPause" || code === 10252 || key === " ") {
         event.preventDefault();
         togglePlayback();
       } else if (key.indexOf("Arrow") === 0) {
         event.preventDefault();
-        findSubtitleTrack();
-        if (key === "ArrowRight" && subtitleTrack !== null) el.subtitleToggle.focus();
-        else if (active === el.subtitleToggle) el.subtitleToggle.blur();
-        drawSubtitleButton();
       } else if (key === "MediaStop" || code === 413) {
         event.preventDefault();
         closePlayer();
@@ -1915,14 +1900,6 @@
     };
     byId("appVersion").textContent = global.tvVersion || "Installeret version";
     el.playerOverlay = byId("playerOverlay");
-    el.playerHint = byId("playerHint");
-    el.subtitleToggle = byId("subtitleToggle");
-    el.subtitleToggle.addEventListener("click", toggleSubtitles);
-    el.subtitleToggle.addEventListener("focus", drawSubtitleButton);
-    el.subtitleToggle.addEventListener("blur", function () {
-      // Blur can run before activeElement has changed on older TVs.
-      Promise.resolve().then(drawSubtitleButton);
-    });
     el.playerTitle = byId("playerTitle");
     el.playerLogo = byId("playerLogo");
     el.playerStatus = byId("playerStatus");

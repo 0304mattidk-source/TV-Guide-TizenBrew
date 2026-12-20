@@ -13,6 +13,8 @@ const test = async function () {
   try {
     await wait(600);
     check(window.tvStarted, 'app startup');
+    check(q("#settingsButton").textContent === "Indstillinger", "Settings label");
+    check(q(".country-chevron").offsetWidth > 0, "Country arrow");
     if (window.expectedUpdate) check(window.tvVersion.includes('Automatisk'), 'update activation');
     if (!window.expectedUpdate) {
       check(q('.country-tile').textContent.includes('Danmark'), 'DK');
@@ -58,6 +60,11 @@ const test = async function () {
     q('.channel-row').click();
     key('ArrowUp');
     check(q('#options').textContent.includes('Lydspor'),'Player menu');
+    check(q("#options button:nth-of-type(4)").textContent==="Undertekster · Fra","Subtitle menu");
+    key("ArrowDown"); key("ArrowDown"); key("ArrowDown"); key("Enter");
+    check(window.silent===false,"Enable subtitles");
+    key("ArrowUp");
+    check(q("#options button:nth-of-type(4)").textContent==="Undertekster · Til","Subtitle status");
     key('Escape');
     key('ChannelUp');
     check(q('#playerTitle').textContent==='Music','Channel up');
@@ -71,7 +78,7 @@ const mock = function () {
   localStorage.clear();
   if (window.expectedUpdate) localStorage.setItem('tv-country','se');
   window.webapis={avplay:{getState(){return "PLAYING";},stop(){},close(){},open(){},
-    prepareAsync(ok){ok();},setDisplayRect(){},play(){}}};
+    getTotalTrackInfo(){return [{type:"TEXT",index:3}]},setSilentSubtitle(value){window.silent=value},prepareAsync(ok){ok();},setDisplayRect(){},play(){}}};
   window.fetch = async function(url) {
     if (url.endsWith('latest.json')) return {ok:true,json:async()=>window.expectedUpdate};
     if (window.expectedUpdate && url.includes(window.expectedUpdate.sha256)) {
