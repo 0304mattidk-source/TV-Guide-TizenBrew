@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icon.png" width="96" alt="TV Guide ikon">
+<img src="docs/tv-guide.svg" width="96" alt="TV Guide ikon">
 
 # TV Guide
 
@@ -18,8 +18,9 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshot-guide.png" width="48%" alt="Kanaloversigt">
-  <img src="docs/screenshot-player.png" width="48%" alt="Afspiller med programinfo">
+  <a href="https://0304mattidk-source.github.io/TV-Guide-TizenBrew/">
+    <img src="docs/programguide.webp" width="100%" alt="TV Guide med danske kanaler, favoritter og en tidslinje over de næste to timers programmer">
+  </a>
 </p>
 
 TV Guide er en dansk programguide og live-TV-app til Samsung The Frame (2018) og andre Samsung-TV med Tizen 4.0. Appen bygges som en **selvstændig Samsung Tizen Web App (`.wgt`)** og er ikke et TizenBrew-modul. TizenBrew Installer Desktop bruges kun til at hente og installere WGT-pakken.
