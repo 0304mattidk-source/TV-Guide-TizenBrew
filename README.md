@@ -1,5 +1,9 @@
 # TV Guide – Samsung Tizen 4.0
 
+[![Latest release](https://img.shields.io/github/v/release/0304mattidk-source/TV-Guide-TizenBrew?style=for-the-badge&labelColor=0d1117)](https://github.com/0304mattidk-source/TV-Guide-TizenBrew/releases)
+[![License](https://img.shields.io/github/license/0304mattidk-source/TV-Guide-TizenBrew?style=for-the-badge&labelColor=0d1117)](https://github.com/0304mattidk-source/TV-Guide-TizenBrew/blob/main/LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/0304mattidk-source/TV-Guide-TizenBrew/total?style=for-the-badge&labelColor=0d1117)](https://github.com/0304mattidk-source/TV-Guide-TizenBrew/releases)
+
 Dansk programguide og live-TV-app til Samsung The Frame fra 2018 med Tizen 4.0.
 
 Appen bygges som en **selvstændig Samsung Tizen Web App (.wgt)**. Den er ikke et TizenBrew-modul. TizenBrew Installer Desktop på Windows bruges kun til at hente og installere WGT-pakken.
